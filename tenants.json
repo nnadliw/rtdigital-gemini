@@ -1,0 +1,10 @@
+{
+  "default_tenant": "demo",
+  "tenants": {
+    "demo": {
+      "label": "RT 004 / RW 001 (Demo)",
+      "gas_url": "https://script.google.com/macros/s/AKfycbymXGNLxHxXkOvvqpSGCFqIrE5SKq8_GI6iRiEpjjSCOvc2E1PpMNfKW35ckAxYtBMmPQ/exec",
+      "theme_color": "#059669"
+    }
+  }
+}

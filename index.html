@@ -1,0 +1,2549 @@
+<!DOCTYPE html>
+<html lang="id">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#047857" />
+  <title>WargaRT Digital</title>
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="stylesheet" href="https://unpkg.com/@tabler/icons-webfont@latest/dist/tabler-icons.min.css" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/vue@3/dist/vue.global.prod.js"></script>
+  <style>
+    [v-cloak] {
+      display: none !important;
+    }
+
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+
+    html {
+      scroll-behavior: smooth;
+    }
+
+    body {
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* Animasi ringan GPU-accelerated (0 KB library) */
+    .tab-fade-enter-active {
+      transition: opacity 0.2s cubic-bezier(0.22, 1, 0.36, 1), transform 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .tab-fade-leave-active {
+      transition: opacity 0.12s ease;
+    }
+    .tab-fade-enter-from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    .tab-fade-leave-to {
+      opacity: 0;
+    }
+
+    .modal-fade-enter-active,
+    .modal-fade-leave-active {
+      transition: opacity 0.2s ease;
+    }
+    .modal-fade-enter-active > div,
+    .modal-fade-leave-active > div {
+      transition: transform 0.24s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease;
+    }
+    .modal-fade-enter-from,
+    .modal-fade-leave-to {
+      opacity: 0;
+    }
+    .modal-fade-enter-from > div,
+    .modal-fade-leave-to > div {
+      transform: translateY(24px);
+      opacity: 0.6;
+    }
+
+    .toast-slide-enter-active,
+    .toast-slide-leave-active {
+      transition: opacity 0.2s ease, transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .toast-slide-enter-from,
+    .toast-slide-leave-to {
+      opacity: 0;
+      transform: translate(-50%, -14px);
+    }
+
+    @media print {
+      body {
+        background: #fff !important;
+      }
+
+      #app {
+        max-width: 100% !important;
+        box-shadow: none !important;
+        padding-bottom: 0 !important;
+        background: #fff !important;
+      }
+
+      header,
+      main,
+      nav,
+      .no-print {
+        display: none !important;
+      }
+
+      .print-only {
+        display: block !important;
+        width: 100% !important;
+      }
+    }
+  </style>
+</head>
+
+<body class="bg-slate-100 text-slate-800 antialiased">
+  <div id="app" v-cloak class="max-w-md mx-auto min-h-screen bg-slate-50 shadow-sm flex flex-col relative pb-24">
+
+    <!-- Error / Pilih RT -->
+    <div v-if="tenantError" class="p-6 flex-1 flex flex-col justify-center">
+      <div class="bg-white rounded-2xl p-6 shadow-sm border border-slate-200 text-center">
+        <i class="ti ti-alert-circle text-4xl text-rose-500"></i>
+        <h1 class="text-lg font-bold text-slate-900 mt-2">Kode RT Tidak Ditemukan</h1>
+        <p class="text-sm text-slate-600 mt-1">Kode <b>{{ tenantError.requestedCode || '-' }}</b> belum terdaftar.</p>
+        <div class="mt-4 space-y-2">
+          <a v-for="t in tenantError.availableTenants" :key="t.code" :href="'/?rt=' + t.code"
+            class="block w-full py-2.5 px-4 rounded-xl bg-emerald-700 text-white font-semibold text-sm">
+            Buka {{ t.label }}
+          </a>
+        </div>
+      </div>
+    </div>
+
+    <!-- App Utama -->
+    <template v-else>
+      <header class="bg-emerald-700 text-white px-4 pt-5"
+        :class="['beranda', 'iuran'].includes(activeTab) ? 'pb-20 rounded-b-3xl' : 'pb-5 rounded-b-2xl'">
+        <div class="flex items-start justify-between gap-2">
+          <div class="min-w-0">
+            <h1 class="text-xl font-bold leading-tight truncate">
+              <template v-if="activeTab === 'iuran'">{{ isBendahara ? 'Iuran RT' : 'Iuran' }}</template>
+              <template v-else-if="activeTab === 'layanan'">Layanan</template>
+              <template v-else-if="activeTab === 'info'">Info RT</template>
+              <template v-else-if="activeTab === 'akun'">Akun</template>
+              <template v-else>{{ user ? ('Halo, ' + user.nama_kk) : (config.nama_rt || tenantLabel || 'Portal Warga') }}</template>
+            </h1>
+            <p v-if="!['layanan', 'akun'].includes(activeTab)" class="text-[13px] text-emerald-100 mt-0.5 truncate">
+              <template v-if="activeTab === 'iuran' && isBendahara">Pengurus · {{ config.nama_rt || '' }}</template>
+              <template v-else-if="activeTab === 'iuran' && user">{{ user.nama_kk }} · {{ user.blok_rumah ? user.blok_rumah + ' · ' : '' }}{{ config.nama_rt || '' }}</template>
+              <template v-else-if="user">{{ (user.blok_rumah ? user.blok_rumah + ' · ' : '') + (config.nama_rt || '') }}</template>
+              <template v-else>{{ config.alamat_rt || 'Transparansi & Layanan Warga' }}</template>
+            </p>
+          </div>
+          <span v-if="syncing"
+            class="text-[12px] bg-white/20 px-3 py-1 rounded-full animate-pulse inline-flex items-center gap-1 shrink-0">
+            <i class="ti ti-refresh animate-spin text-sm"></i> Sinkron
+          </span>
+          <button v-else-if="activeTab === 'info' && isSekretaris" @click="openBuatInfoModal()"
+            class="min-h-[38px] px-3.5 rounded-xl bg-white text-emerald-800 text-[13px] font-bold inline-flex items-center gap-1 shadow-sm shrink-0">
+            <i class="ti ti-plus text-base"></i> Buat Info
+          </button>
+          <span v-else-if="user && !(activeTab === 'akun' && !isPengurus)"
+            class="text-[12px] bg-emerald-800/80 border border-emerald-500/40 px-3 py-1 rounded-full font-bold tracking-wide shrink-0">
+            {{ isPengurus && ['iuran', 'akun'].includes(activeTab) ? 'PENGURUS' : (isPengurus ? user.role : 'WARGA') }}
+          </span>
+        </div>
+      </header>
+
+      <!-- Notifikasi Toast -->
+      <transition name="toast-slide">
+        <div v-if="toast.message" :class="toast.type === 'error' ? 'bg-rose-600' : 'bg-slate-900'"
+          class="fixed top-4 left-1/2 -translate-x-1/2 w-[90%] max-w-sm z-[60] px-4 py-3 rounded-xl text-white text-[13px] font-medium shadow-lg flex items-center gap-2 no-print">
+          <i :class="toast.type === 'error' ? 'ti ti-alert-circle' : 'ti ti-circle-check'" class="text-base shrink-0"></i>
+          <span>{{ toast.message }}</span>
+        </div>
+      </transition>
+
+      <main class="flex-1 px-4 py-4 space-y-4">
+
+        <!-- Banner Install PWA (Otomatis hilang jika sudah terpasang) -->
+        <div v-if="deferredPrompt"
+          :class="['beranda', 'iuran'].includes(activeTab) ? 'mb-16' : ''"
+          class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-9 h-9 rounded-xl bg-emerald-700 text-white flex items-center justify-center shrink-0">
+              <i class="ti ti-device-mobile-down text-lg"></i>
+            </div>
+            <div class="min-w-0">
+              <p class="text-[13px] font-bold text-emerald-900 truncate">Pasang Aplikasi di HP</p>
+              <p class="text-xs text-emerald-700 truncate">Buka lebih cepat dari layar utama.</p>
+            </div>
+          </div>
+          <button @click="installPwa()"
+            class="min-h-[38px] px-3.5 rounded-xl bg-emerald-700 text-white text-[13px] font-bold shrink-0">
+            Pasang
+          </button>
+        </div>
+
+        <transition name="tab-fade" mode="out-in">
+        <!-- ========================================== -->
+        <!-- TAB 1: BERANDA                             -->
+        <!-- ========================================== -->
+        <section v-if="activeTab === 'beranda'" key="beranda" class="space-y-4">
+
+          <!-- 1. Kartu Saldo Kas RT (Overlap Header) -->
+          <div class="-mt-16 bg-white text-slate-800 rounded-2xl p-4 shadow-md border border-slate-200/80">
+            <div class="flex items-start justify-between gap-2">
+              <div>
+                <p class="text-[13px] text-slate-600 font-medium">Saldo Kas RT</p>
+                <p class="text-3xl font-extrabold text-emerald-700 mt-0.5 tracking-tight">
+                  {{ rp(kas.ringkasan_total.saldo_akhir) }}
+                </p>
+              </div>
+              <button v-if="isBendahara" @click="openKasCreate()"
+                class="min-h-[44px] px-3.5 rounded-xl bg-emerald-700 text-white text-[13px] font-bold shadow-sm inline-flex items-center gap-1">
+                <i class="ti ti-plus text-base"></i> Catat
+              </button>
+            </div>
+            <div class="grid grid-cols-2 gap-3 mt-3.5 pt-3 border-t border-slate-100">
+              <div>
+                <span class="text-[13px] text-slate-600">Total Masuk</span>
+                <p class="text-sm font-bold text-emerald-700 mt-0.5">{{ rp(kas.ringkasan_total.total_masuk) }}</p>
+              </div>
+              <div>
+                <span class="text-[13px] text-slate-600">Total Keluar</span>
+                <p class="text-sm font-bold text-rose-700 mt-0.5">{{ rp(kas.ringkasan_total.total_keluar) }}</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- 2. Card Status Iuran Bulan Berjalan (Khusus Warga Login) -->
+          <div v-if="user && myIuranBulanIni"
+            class="bg-white rounded-2xl p-4 border flex items-center justify-between gap-3 shadow-sm"
+            :class="myIuranBulanIni.status === 'Lunas' ? 'border-emerald-200' : 'border-amber-300'">
+            <div class="min-w-0 space-y-1">
+              <span class="inline-block text-[12px] font-bold px-2.5 py-0.5 rounded-full" :class="{
+                      'bg-emerald-100 text-emerald-800': myIuranBulanIni.status === 'Lunas',
+                      'bg-blue-100 text-blue-800': myIuranBulanIni.status === 'Menunggu Verifikasi',
+                      'bg-amber-100 text-amber-800': myIuranBulanIni.status === 'Belum dibayar'
+                    }">
+                {{ myIuranBulanIni.status }}
+              </span>
+              <p class="text-sm font-bold text-slate-900 truncate">Iuran Wajib {{ myIuranBulanIni.label }}</p>
+              <p class="text-[13px] text-slate-600 font-medium">{{ rp(matriks.nominal_default) }}</p>
+            </div>
+            <button v-if="myIuranBulanIni.status === 'Belum dibayar'" @click="activeModal = 'bayar'"
+              class="min-h-[44px] px-5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shrink-0">
+              Bayar
+            </button>
+            <button v-else @click="activeTab = 'iuran'"
+              class="min-h-[44px] px-3.5 rounded-xl border border-slate-300 text-slate-700 text-[13px] font-bold shrink-0">
+              Detail
+            </button>
+          </div>
+
+          <!-- 3. Menu Aksi Cepat (4 Shortcut) -->
+          <div class="grid grid-cols-4 gap-2">
+            <button @click="openQuickAction('bayar')"
+              class="min-h-[84px] bg-white rounded-2xl p-2.5 border border-slate-200/80 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition">
+              <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                <i class="ti ti-upload text-xl"></i>
+              </div>
+              <span class="text-[13px] font-semibold text-slate-800 leading-tight text-center">Bayar Iuran</span>
+            </button>
+
+            <button @click="openQuickAction('surat')"
+              class="min-h-[84px] bg-white rounded-2xl p-2.5 border border-slate-200/80 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition">
+              <div class="w-10 h-10 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center">
+                <i class="ti ti-file-text text-xl"></i>
+              </div>
+              <span class="text-[13px] font-semibold text-slate-800 leading-tight text-center">Minta Surat</span>
+            </button>
+
+            <button @click="openQuickAction('lapor-baru')"
+              class="min-h-[84px] bg-white rounded-2xl p-2.5 border border-slate-200/80 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition">
+              <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+                <i class="ti ti-alert-triangle text-xl"></i>
+              </div>
+              <span class="text-[13px] font-semibold text-slate-800 leading-tight text-center">Lapor RT</span>
+            </button>
+
+            <button @click="showQrModal = true"
+              class="min-h-[84px] bg-white rounded-2xl p-2.5 border border-slate-200/80 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition">
+              <div class="w-10 h-10 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
+                <i class="ti ti-shield-check text-xl"></i>
+              </div>
+              <span class="text-[13px] font-semibold text-slate-800 leading-tight text-center">Verifikasi Surat</span>
+            </button>
+          </div>
+
+          <!-- 4. Info Terbaru (Digabung 1 Card) -->
+          <div v-if="pinnedInfoList.length > 0" class="space-y-2">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-bold text-slate-900">Info Terbaru</h2>
+              <button @click="activeTab = 'info'" class="text-[13px] text-emerald-700 font-bold">Lihat Semua</button>
+            </div>
+            <div @click="activeTab = 'info'"
+              class="bg-amber-50/70 border border-amber-300/80 rounded-2xl p-4 cursor-pointer flex items-center justify-between gap-3">
+              <div class="min-w-0 space-y-1">
+                <div class="flex items-center gap-2">
+                  <span class="text-[12px] font-bold uppercase px-2 py-0.5 rounded bg-amber-200 text-amber-900">
+                    {{ pinnedInfoList[0].pin_atas ? 'Penting' : pinnedInfoList[0].kategori }}
+                  </span>
+                  <span v-if="pinnedInfoList[0].tgl_acara" class="text-[13px] text-slate-600 font-medium">
+                    {{ pinnedInfoList[0].tgl_acara }}
+                  </span>
+                </div>
+                <p class="text-sm font-bold text-slate-900">{{ pinnedInfoList[0].judul }}</p>
+                <p class="text-[13px] text-slate-700 line-clamp-2">{{ pinnedInfoList[0].isi }}</p>
+              </div>
+              <i class="ti ti-chevron-right text-xl text-amber-800 shrink-0"></i>
+            </div>
+          </div>
+
+          <!-- 5. Mutasi Kas -->
+          <div class="space-y-2.5">
+            <h2 class="text-base font-bold text-slate-900">Mutasi Kas {{ tahunAktif }}</h2>
+
+            <div class="flex items-center gap-2">
+              <select v-model="kasPrintBulan"
+                class="flex-1 min-h-[44px] text-[13px] font-medium text-slate-800 px-3 rounded-xl border border-slate-300 bg-white">
+                <option value="">Semua Bulan</option>
+                <option v-for="m in bulanList" :key="m.k" :value="m.k">{{ m.l }}</option>
+              </select>
+              <button @click="printLaporanKas()"
+                class="min-h-[44px] px-4 rounded-xl border-2 border-emerald-700 text-emerald-700 bg-white text-[13px] font-bold inline-flex items-center gap-1.5 shrink-0">
+                <i class="ti ti-download text-base"></i> PDF
+              </button>
+            </div>
+
+            <div v-if="kasFilteredList.length === 0"
+              class="bg-white rounded-2xl p-6 text-center text-[13px] text-slate-600 border border-slate-200">
+              Belum ada transaksi kas pada periode ini.
+            </div>
+
+            <div v-else class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+              <div v-for="tr in (showAllKas ? kasFilteredList : kasFilteredList.slice(0, 5))" :key="tr.id_kas"
+                class="p-3.5 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                  <!-- Ikon Penanda Masuk / Keluar -->
+                  <div class="w-10 h-10 rounded-full flex items-center justify-center shrink-0"
+                    :class="tr.tipe === 'Masuk' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'">
+                    <i :class="tr.tipe === 'Masuk' ? 'ti ti-arrow-down-left' : 'ti ti-arrow-up-right'"
+                      class="text-lg"></i>
+                  </div>
+                  <div class="min-w-0 flex-1">
+                    <p class="text-sm font-bold text-slate-900 leading-snug">{{ formatKasItem(tr).judul }}</p>
+                    <p class="text-[13px] text-slate-600 mt-0.5 truncate">{{ formatKasItem(tr).sub }}</p>
+                    <div v-if="tr.nota_url || isBendahara" class="flex items-center gap-3 mt-1">
+                      <a v-if="tr.nota_url" :href="tr.nota_url" target="_blank"
+                        class="text-[13px] text-emerald-700 font-semibold underline inline-flex items-center gap-0.5">
+                        <i class="ti ti-paperclip text-sm"></i> Nota
+                      </a>
+                      <button v-if="isBendahara" @click="openKasEdit(tr)"
+                        class="text-[13px] text-slate-600 font-semibold underline inline-flex items-center gap-0.5">
+                        <i class="ti ti-edit text-sm"></i> Edit
+                      </button>
+                    </div>
+                  </div>
+                </div>
+                <p class="text-sm font-bold whitespace-nowrap shrink-0"
+                  :class="tr.tipe === 'Masuk' ? 'text-emerald-700' : 'text-rose-700'">
+                  {{ tr.tipe === 'Masuk' ? '+ ' : '− ' }}{{ rp(tr.nominal) }}
+                </p>
+              </div>
+
+              <button v-if="kasFilteredList.length > 5" @click="showAllKas = !showAllKas"
+                class="w-full min-h-[44px] text-[13px] font-bold text-emerald-700 hover:bg-slate-50">
+                {{ showAllKas ? 'Tampilkan lebih sedikit' : 'Lihat semua mutasi (' + kasFilteredList.length + ')' }}
+              </button>
+            </div>
+          </div>
+
+          <!-- 6. Data Warga (Dipindah ke Bawah & Ringkas) -->
+          <div class="space-y-2 pt-1">
+            <h2 class="text-sm font-bold text-slate-800">Data Warga</h2>
+            <div
+              class="bg-white rounded-2xl border border-slate-200 grid grid-cols-3 divide-x divide-slate-100 py-3 text-center">
+              <div>
+                <p class="text-base font-bold text-slate-900">{{ stats.total_kk }}</p>
+                <p class="text-[13px] text-slate-600">Total KK</p>
+              </div>
+              <div>
+                <p class="text-base font-bold text-slate-900">{{ stats.total_jiwa }}</p>
+                <p class="text-[13px] text-slate-600">Total Jiwa</p>
+              </div>
+              <div>
+                <p class="text-base font-bold text-slate-900">{{ stats.hunian.Tetap || 0 }}</p>
+                <p class="text-[13px] text-slate-600">KK Tetap</p>
+              </div>
+            </div>
+          </div>
+
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 2: IURAN (PENGURUS VS WARGA)           -->
+        <!-- ========================================== -->
+        <section v-else-if="activeTab === 'iuran'" key="iuran" class="space-y-4">
+
+          <!-- TAMPILAN A: PENGURUS (BENDAHARA / ADMIN) -->
+          <template v-if="isBendahara">
+            <!-- 1. Kartu Rekap Bulan (Overlap Header) -->
+            <div class="-mt-16 bg-white rounded-2xl p-4 shadow-md border border-slate-200/80 space-y-3">
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[13px] font-medium text-slate-600">Rekap bulan</span>
+                <select v-model="iuranBulanAktif"
+                  class="min-h-[38px] px-3 rounded-xl border border-emerald-600 text-emerald-800 text-[13px] font-bold bg-white">
+                  <option v-for="m in bulanList" :key="m.k" :value="m.k">{{ m.l }} {{ tahunAktif }}</option>
+                </select>
+              </div>
+
+              <p class="text-2xl font-extrabold text-emerald-700 tracking-tight">
+                {{ rekapBulanAktif.lunas }} dari {{ rekapBulanAktif.total }} KK lunas
+              </p>
+
+              <!-- Progress Bar 3 Segmen -->
+              <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden flex">
+                <div class="bg-emerald-600 h-full transition-all" :style="{ width: rekapBulanAktif.pctLunas + '%' }"></div>
+                <div class="bg-amber-400 h-full transition-all" :style="{ width: rekapBulanAktif.pctMenunggu + '%' }"></div>
+              </div>
+
+              <div class="flex items-center gap-4 text-[13px] text-slate-700 font-medium">
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-emerald-600"></span> Lunas {{ rekapBulanAktif.lunas }}</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-amber-400"></span> Menunggu {{ rekapBulanAktif.menunggu }}</span>
+                <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-slate-300"></span> Belum {{ rekapBulanAktif.belum }}</span>
+              </div>
+
+              <p class="text-[13px] text-slate-600 pt-1 border-t border-slate-100">
+                Terkumpul <b class="text-slate-800">{{ rp(rekapBulanAktif.terkumpul) }}</b> dari {{ rp(rekapBulanAktif.target) }}
+              </p>
+            </div>
+
+            <!-- 2. Antrean Perlu Diverifikasi -->
+            <div v-if="pendingIuranList.length > 0" class="space-y-2.5">
+              <h2 class="text-base font-bold text-slate-900">Perlu Diverifikasi ({{ pendingIuranList.length }})</h2>
+              <div v-for="item in pendingIuranList" :key="item.id_iuran"
+                class="bg-amber-50/70 border border-amber-300 rounded-2xl p-4 space-y-3">
+                <div class="flex justify-between items-start gap-2">
+                  <div>
+                    <p class="text-sm font-bold text-slate-900">{{ item.nama_kk }}</p>
+                    <p class="text-[13px] text-slate-600 mt-0.5">{{ item.blok_rumah }} · {{ item.jenis_iuran }} ({{ item.periode }})</p>
+                  </div>
+                  <p class="text-sm font-extrabold text-slate-900 whitespace-nowrap">{{ rp(item.nominal) }}</p>
+                </div>
+
+                <a v-if="item.bukti_url" :href="item.bukti_url" target="_blank"
+                  class="inline-flex items-center gap-1.5 text-[13px] font-bold text-emerald-700 hover:underline">
+                  <i class="ti ti-photo text-base"></i> Lihat bukti transfer
+                </a>
+
+                <div class="grid grid-cols-2 gap-2.5 pt-1">
+                  <button @click="quickVerifyIuran(item, 'Ditolak')"
+                    class="min-h-[44px] rounded-xl border border-rose-500 bg-white text-rose-700 text-[13px] font-bold">
+                    Tolak
+                  </button>
+                  <button @click="quickVerifyIuran(item, 'Lunas')"
+                    class="min-h-[44px] rounded-xl bg-emerald-700 text-white text-[13px] font-bold">
+                    Terima
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 3. Status per KK (Vertikal + Filter) -->
+            <div class="space-y-2.5">
+              <h2 class="text-base font-bold text-slate-900">Status per KK</h2>
+
+              <div class="flex gap-2 overflow-x-auto pb-1">
+                <button v-for="f in ['Semua', 'Belum bayar', 'Menunggu', 'Lunas']" :key="f"
+                  @click="iuranStatusFilter = f"
+                  :class="iuranStatusFilter === f ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-700 border-slate-300'"
+                  class="min-h-[40px] px-4 rounded-xl border text-[13px] font-bold shrink-0">
+                  {{ f }}
+                </button>
+              </div>
+
+              <div class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+                <div v-if="filteredKkStatusBulan.length === 0" class="p-6 text-center text-[13px] text-slate-500">
+                  Tidak ada KK pada filter ini.
+                </div>
+                <div v-for="kk in filteredKkStatusBulan" :key="kk.id_kk" class="p-3.5 space-y-2.5">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <p class="text-sm font-bold text-slate-900">{{ kk.nama_kk }}</p>
+                      <p class="text-[13px] text-slate-600">{{ kk.blok_rumah }}</p>
+                    </div>
+                    <span class="text-[12px] font-bold px-2.5 py-1 rounded-full shrink-0" :class="{
+                            'bg-emerald-100 text-emerald-800': kk.statusBulan === 'Lunas',
+                            'bg-amber-100 text-amber-800': kk.statusBulan === 'Menunggu verifikasi',
+                            'bg-rose-100 text-rose-800': kk.statusBulan === 'Belum bayar'
+                          }">
+                      {{ kk.statusBulan }}
+                    </span>
+                  </div>
+                  <button v-if="kk.statusBulan === 'Belum bayar'" @click="kirimPengingatWa(kk)"
+                    class="w-full min-h-[44px] rounded-xl border border-emerald-700 text-emerald-800 bg-white text-[13px] font-bold inline-flex items-center justify-center gap-1.5">
+                    <i class="ti ti-brand-whatsapp text-base"></i> Ingatkan via WA
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 4. Aksi Bawah Pengurus -->
+            <div class="grid grid-cols-2 gap-2.5">
+              <button @click="activeModal = 'tunai'"
+                class="min-h-[46px] rounded-xl bg-emerald-700 text-white text-[13px] font-bold inline-flex items-center justify-center gap-1.5">
+                <i class="ti ti-plus text-base"></i> Catat Tunai
+              </button>
+              <button @click="exportRekapCsv()"
+                class="min-h-[46px] rounded-xl border border-emerald-700 bg-white text-emerald-800 text-[13px] font-bold inline-flex items-center justify-center gap-1.5">
+                <i class="ti ti-download text-base"></i> Export Rekap
+              </button>
+            </div>
+
+            <button @click="showMatriksModal = true"
+              class="w-full min-h-[48px] px-4 rounded-2xl bg-white border border-slate-200 text-emerald-800 text-sm font-bold flex items-center justify-between">
+              <span>Lihat matriks 12 bulan</span>
+              <i class="ti ti-chevron-right text-lg"></i>
+            </button>
+          </template>
+
+          <!-- TAMPILAN B: WARGA BIASA / BELUM LOGIN -->
+          <template v-else>
+            <!-- 1. Kartu Tagihan Saya (Overlap Header) -->
+            <div class="-mt-16 bg-white rounded-2xl p-4 shadow-md border border-slate-200/80 space-y-3">
+              <template v-if="user && myIuranBulanIni">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[13px] font-medium text-slate-600">Tagihan {{ myIuranBulanIni.label }}</span>
+                  <span class="text-[12px] font-bold px-2.5 py-0.5 rounded-full" :class="{
+                          'bg-emerald-100 text-emerald-800': myIuranBulanIni.status === 'Lunas',
+                          'bg-blue-100 text-blue-800': myIuranBulanIni.status === 'Menunggu Verifikasi',
+                          'bg-amber-100 text-amber-800': myIuranBulanIni.status === 'Belum dibayar'
+                        }">
+                    {{ myIuranBulanIni.status }}
+                  </span>
+                </div>
+                <div>
+                  <p class="text-3xl font-extrabold text-slate-900 tracking-tight">{{ rp(matriks.nominal_default) }}</p>
+                  <p class="text-[13px] text-slate-600 mt-0.5">Iuran Wajib Bulanan</p>
+                </div>
+                <div class="pt-3 border-t border-slate-100 flex items-center justify-between text-[13px]">
+                  <span class="text-slate-600">Tunggakan sebelumnya</span>
+                  <span class="font-bold" :class="myTunggakanNominal > 0 ? 'text-rose-700' : 'text-slate-900'">
+                    {{ rp(myTunggakanNominal) }}
+                  </span>
+                </div>
+              </template>
+              <template v-else>
+                <p class="text-sm font-bold text-slate-900">Status Iuran Pribadi</p>
+                <p class="text-[13px] text-slate-600">Masuk dengan No. WA & PIN untuk melihat tagihan, tunggakan, dan riwayat pembayaran Anda.</p>
+                <button @click="activeTab = 'akun'"
+                  class="w-full min-h-[44px] rounded-xl bg-emerald-700 text-white text-[13px] font-bold">
+                  Masuk Sekarang
+                </button>
+              </template>
+            </div>
+
+            <!-- 2. Cara Bayar (Di Atas Tombol Kirim Bukti) -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-3">
+              <h2 class="text-sm font-bold text-slate-900">Cara Bayar</h2>
+              <div class="flex items-center justify-between gap-3">
+                <div class="min-w-0">
+                  <p class="text-[13px] text-slate-600">Transfer / E-Wallet</p>
+                  <p class="text-sm font-extrabold text-slate-900 break-words mt-0.5">{{ config.info_rekening || 'Hubungi Bendahara RT' }}</p>
+                </div>
+                <button v-if="config.info_rekening" @click="copyRekening()"
+                  class="min-h-[44px] px-3.5 rounded-xl border border-emerald-700 text-emerald-800 text-[13px] font-bold inline-flex items-center gap-1.5 shrink-0">
+                  <i class="ti ti-copy text-base"></i> Salin
+                </button>
+              </div>
+              <div v-if="config.qris_url" class="pt-2 border-t border-slate-100 text-center">
+                <img :src="config.qris_url" alt="QRIS Kas RT" class="w-44 mx-auto rounded-xl border p-1 bg-white" />
+              </div>
+              <p class="text-[13px] text-slate-600 pt-2 border-t border-slate-100">
+                Bisa juga bayar tunai ke bendahara RT, lalu minta dicatat.
+              </p>
+            </div>
+
+            <!-- 3. Tombol Kirim Bukti Transfer -->
+            <button @click="openQuickAction('bayar')"
+              class="w-full min-h-[48px] rounded-2xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold inline-flex items-center justify-center gap-2 shadow-sm">
+              <i class="ti ti-upload text-lg"></i> Kirim Bukti Transfer
+            </button>
+
+            <!-- 4. Riwayat Pembayaran Saya -->
+            <div v-if="user" class="space-y-2.5">
+              <h2 class="text-base font-bold text-slate-900">Riwayat Pembayaran</h2>
+              <div class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+                <div v-if="myIuranHistory.length === 0" class="p-5 text-center text-[13px] text-slate-500">
+                  Belum ada riwayat pembayaran.
+                </div>
+                <div v-for="h in myIuranHistory.slice(0, 3)" :key="h.id_iuran"
+                  class="p-3.5 flex items-center justify-between gap-2">
+                  <div>
+                    <p class="text-sm font-bold text-slate-900">{{ h.jenis_iuran }} ({{ h.periode }})</p>
+                    <p class="text-[13px] text-slate-600 mt-0.5">{{ formatTglIndo(h.tgl_bayar || h.tanggal) }} · {{ rp(h.nominal) }}</p>
+                  </div>
+                  <span class="text-[12px] font-bold px-2.5 py-0.5 rounded-full shrink-0" :class="{
+                          'bg-emerald-100 text-emerald-800': h.status === 'Lunas',
+                          'bg-amber-100 text-amber-800': h.status === 'Menunggu Verifikasi',
+                          'bg-rose-100 text-rose-800': h.status === 'Ditolak'
+                        }">
+                    {{ h.status }}
+                  </span>
+                </div>
+                <button v-if="myIuranHistory.length > 0" @click="activeModal = 'bayar'"
+                  class="w-full min-h-[44px] text-[13px] font-bold text-emerald-700 hover:bg-slate-50">
+                  Lihat semua riwayat
+                </button>
+              </div>
+            </div>
+
+            <!-- 5. Progres RT Anonim (Tanpa Nama Warga) -->
+            <div class="space-y-2">
+              <h2 class="text-base font-bold text-slate-900">Progres RT {{ labelBulanAktif }}</h2>
+              <div class="bg-white rounded-2xl p-4 border border-slate-200 space-y-2.5">
+                <p class="text-sm font-bold text-slate-900">
+                  {{ rekapBulanAktif.lunas }} dari {{ rekapBulanAktif.total }} KK sudah membayar
+                </p>
+                <div class="w-full h-2.5 bg-slate-200 rounded-full overflow-hidden">
+                  <div class="bg-emerald-600 h-full transition-all" :style="{ width: rekapBulanAktif.pctLunas + '%' }"></div>
+                </div>
+                <p class="text-[13px] text-slate-600">Ditampilkan tanpa nama warga.</p>
+              </div>
+            </div>
+          </template>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 3: LAYANAN (SURAT & LAPOR)             -->
+        <!-- ========================================== -->
+        <section v-else-if="activeTab === 'layanan'" key="layanan" class="space-y-5">
+
+          <!-- 1. Status Pengajuan Berjalan (Hanya muncul jika ada pengajuan aktif) -->
+          <div v-if="user && activePengajuan"
+            class="bg-amber-50/70 border border-amber-300 rounded-2xl p-4 space-y-3">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-[13px] text-slate-600 font-medium">Pengajuan Saya</p>
+                <p class="text-base font-bold text-slate-900 mt-0.5 truncate">{{ activePengajuan.judul }}</p>
+              </div>
+              <span class="text-[12px] font-bold px-2.5 py-1 rounded-full shrink-0"
+                :class="activePengajuan.badgeClass">
+                {{ activePengajuan.badge }}
+              </span>
+            </div>
+
+            <!-- 4-Step Progress Bar -->
+            <div class="grid grid-cols-4 gap-1.5 pt-0.5">
+              <div v-for="(step, idx) in activePengajuan.steps" :key="step.label" class="space-y-1.5 text-center">
+                <div class="h-1.5 rounded-full"
+                  :class="idx < activePengajuan.currentStep ? 'bg-emerald-700' : (idx === activePengajuan.currentStep ? 'bg-amber-500' : 'bg-slate-300')">
+                </div>
+                <p class="text-[12px] leading-tight"
+                  :class="idx === activePengajuan.currentStep ? 'font-bold text-slate-900' : 'text-slate-600'">
+                  {{ step.label }}
+                </p>
+              </div>
+            </div>
+
+            <button @click="activeModal = activePengajuan.targetModal"
+              class="min-h-[36px] text-[13px] font-bold text-emerald-800 inline-flex items-center gap-1 hover:underline">
+              Lihat detail <i class="ti ti-chevron-right text-sm"></i>
+            </button>
+          </div>
+
+          <!-- Shortcut Khusus Pengurus (Jika ada antrean surat / laporan masuk) -->
+          <div v-if="isPengurus" class="space-y-2">
+            <h2 class="text-sm font-bold text-slate-700">Antrean Pengurus</h2>
+            <div class="grid gap-2" :class="isSekretaris ? 'grid-cols-2' : 'grid-cols-1'">
+              <button v-if="isSekretaris" @click="activeModal = 'surat-admin'"
+                class="min-h-[48px] px-3.5 rounded-2xl bg-blue-50 border border-blue-200 text-blue-900 text-[13px] font-bold flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 truncate"><i class="ti ti-mail-forward text-base text-blue-700 shrink-0"></i> Surat Masuk</span>
+                <span class="px-2 py-0.5 rounded-full bg-blue-700 text-white text-[11px] shrink-0">{{ pendingSuratCount }}</span>
+              </button>
+              <button @click="activeModal = 'lapor-list'"
+                class="min-h-[48px] px-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-[13px] font-bold flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 truncate"><i class="ti ti-list-details text-base text-emerald-700 shrink-0"></i> Laporan Masuk</span>
+                <span class="px-2 py-0.5 rounded-full bg-emerald-700 text-white text-[11px] shrink-0">{{ pendingLaporCount }}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- 2. Kelompok: Surat & Dokumen -->
+          <div class="space-y-2.5">
+            <h2 class="text-base font-bold text-slate-900">Surat & Dokumen</h2>
+            <div class="grid grid-cols-2 gap-3">
+              <button @click="openQuickAction('surat')"
+                class="bg-white rounded-2xl p-4 border border-slate-200 text-left space-y-2.5 active:scale-[0.98] transition shadow-sm">
+                <div class="w-11 h-11 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center">
+                  <i class="ti ti-file-text text-2xl"></i>
+                </div>
+                <div>
+                  <p class="text-sm font-bold text-slate-900">Ajukan Surat</p>
+                  <p class="text-[13px] text-slate-600 mt-0.5 leading-snug">KTP, KK, domisili, dan lainnya</p>
+                </div>
+              </button>
+
+              <button @click="showQrModal = true"
+                class="bg-white rounded-2xl p-4 border border-slate-200 text-left space-y-2.5 active:scale-[0.98] transition shadow-sm">
+                <div class="w-11 h-11 rounded-xl bg-indigo-100 text-indigo-700 flex items-center justify-center">
+                  <i class="ti ti-shield-check text-2xl"></i>
+                </div>
+                <div>
+                  <p class="text-sm font-bold text-slate-900">Verifikasi Surat</p>
+                  <p class="text-[13px] text-slate-600 mt-0.5 leading-snug">Cek keaslian lewat kode QR</p>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- 3. Kelompok: Laporan (Dipisah Masalah vs Tamu) -->
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between">
+              <h2 class="text-base font-bold text-slate-900">Laporan</h2>
+              <button v-if="user" @click="activeModal = 'lapor-list'"
+                class="text-[13px] font-bold text-emerald-700">Riwayat Saya</button>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <button @click="openLaporPreset('Lampu Jalan / Fasilitas')"
+                class="bg-white rounded-2xl p-4 border border-slate-200 text-left space-y-2.5 active:scale-[0.98] transition shadow-sm">
+                <div class="w-11 h-11 rounded-xl bg-amber-100 text-amber-800 flex items-center justify-center">
+                  <i class="ti ti-alert-triangle text-2xl"></i>
+                </div>
+                <div>
+                  <p class="text-sm font-bold text-slate-900">Lapor Masalah</p>
+                  <p class="text-[13px] text-slate-600 mt-0.5 leading-snug">Lampu mati, selokan, keamanan</p>
+                </div>
+              </button>
+
+              <button @click="openLaporPreset('Lapor Tamu 1x24 Jam')"
+                class="bg-white rounded-2xl p-4 border border-slate-200 text-left space-y-2.5 active:scale-[0.98] transition shadow-sm">
+                <div class="w-11 h-11 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
+                  <i class="ti ti-user-plus text-2xl"></i>
+                </div>
+                <div>
+                  <p class="text-sm font-bold text-slate-900">Lapor Tamu</p>
+                  <p class="text-[13px] text-slate-600 mt-0.5 leading-snug">Tamu menginap 1×24 jam</p>
+                </div>
+              </button>
+            </div>
+          </div>
+
+          <!-- 4. Kelompok: Lainnya (Grid 3 Kolom) -->
+          <div class="space-y-2.5">
+            <h2 class="text-base font-bold text-slate-900">Lainnya</h2>
+            <div class="grid grid-cols-3 gap-2.5">
+              <button @click="openInfoWithFilter('Jadwal Ronda')"
+                class="min-h-[82px] bg-white rounded-2xl p-3 border border-slate-200 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition">
+                <i class="ti ti-calendar-event text-2xl text-slate-800"></i>
+                <span class="text-[13px] font-semibold text-slate-800 text-center leading-tight">Jadwal Ronda</span>
+              </button>
+
+              <button @click="showKontakModal = true"
+                class="min-h-[82px] bg-white rounded-2xl p-3 border border-slate-200 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition">
+                <i class="ti ti-phone text-2xl text-slate-800"></i>
+                <span class="text-[13px] font-semibold text-slate-800 text-center leading-tight">Kontak Penting</span>
+              </button>
+
+              <button @click="openLaporPreset('Lainnya')"
+                class="min-h-[82px] bg-white rounded-2xl p-3 border border-slate-200 flex flex-col items-center justify-center gap-1.5 active:scale-95 transition">
+                <i class="ti ti-message-2 text-2xl text-slate-800"></i>
+                <span class="text-[13px] font-semibold text-slate-800 text-center leading-tight">Usulan Warga</span>
+              </button>
+            </div>
+          </div>
+
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 4: PAPAN INFO & FASILITAS RT           -->
+        <!-- ========================================== -->
+        <section v-else-if="activeTab === 'info'" key="info" class="space-y-5">
+
+          <!-- Filter Kategori Horizontal -->
+          <div class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+            <button v-for="kat in infoFilterTabs" :key="kat"
+              @click="infoFilter = kat"
+              :class="infoFilter === kat ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-800 border-slate-300'"
+              class="min-h-[40px] px-4 rounded-xl border text-[13px] font-bold shrink-0 transition">
+              {{ kat }}
+            </button>
+          </div>
+
+          <!-- 1. SEKSI PENTING (Pinned Info / Agenda Utama) -->
+          <div v-if="filteredPinnedInfo.length > 0" class="space-y-2.5">
+            <h2 class="text-base font-bold text-slate-900">Penting</h2>
+            <div v-for="item in filteredPinnedInfo" :key="'pinfo-' + item.id_info"
+              class="bg-amber-50/70 border border-amber-300 rounded-2xl p-4 space-y-3">
+              <div @click="openInfoDetail(item)" class="flex items-start gap-3 cursor-pointer">
+                <!-- Blok Tanggal di Kiri (jika ada tanggal valid) -->
+                <div v-if="parseInfoMeta(item).dateBox"
+                  class="w-14 py-2 rounded-xl bg-white border border-amber-300 text-center shrink-0">
+                  <p class="text-[11px] font-bold uppercase text-amber-800 leading-none">{{ parseInfoMeta(item).dateBox.bulan }}</p>
+                  <p class="text-2xl font-extrabold text-slate-900 leading-tight mt-0.5">{{ parseInfoMeta(item).dateBox.tgl }}</p>
+                  <p class="text-[11px] font-semibold text-slate-600 leading-none">{{ parseInfoMeta(item).dateBox.hari }}</p>
+                </div>
+
+                <div class="min-w-0 flex-1 space-y-1">
+                  <div class="flex items-center gap-1.5 flex-wrap">
+                    <span class="text-[11px] font-bold uppercase px-2 py-0.5 rounded-full bg-amber-200 text-amber-900">
+                      {{ item.kategori === 'Berita Duka' ? 'Berita Duka' : 'Penting' }}
+                    </span>
+                    <span v-if="parseInfoMeta(item).relatif"
+                      class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white border border-amber-400 text-amber-900">
+                      {{ parseInfoMeta(item).relatif }}
+                    </span>
+                    <span v-if="isInfoNew(item)"
+                      class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-100 text-rose-700">
+                      Baru
+                    </span>
+                  </div>
+                  <p class="text-sm font-bold text-slate-900 leading-snug">{{ item.judul }}</p>
+                  <p v-if="parseInfoMeta(item).subWaktu" class="text-[13px] text-slate-700 font-medium">
+                    {{ parseInfoMeta(item).subWaktu }}
+                  </p>
+                </div>
+              </div>
+
+              <p @click="openInfoDetail(item)" class="text-[13px] text-slate-700 whitespace-pre-line line-clamp-3 cursor-pointer">
+                {{ item.isi }}
+              </p>
+
+              <!-- Tombol Konfirmasi Hadir & Tambah ke Kalender (Khusus Agenda / ada tanggal) -->
+              <template v-if="item.kategori === 'Agenda' || parseInfoMeta(item).dateBox">
+                <!-- Jika BELUM menjawab: tampilkan 2 tombol -->
+                <div v-if="!rsvpMap[item.id_info]" class="grid grid-cols-2 gap-2.5 pt-1">
+                  <button @click="setRsvp(item.id_info, 'Hadir')"
+                    class="min-h-[44px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-[13px] font-bold inline-flex items-center justify-center gap-1.5 active:scale-95 transition">
+                    Hadir
+                  </button>
+                  <button @click="setRsvp(item.id_info, 'Tidak hadir')"
+                    class="min-h-[44px] rounded-xl border border-emerald-700 bg-white text-emerald-800 text-[13px] font-bold inline-flex items-center justify-center gap-1.5 active:scale-95 transition">
+                    Tidak hadir
+                  </button>
+                </div>
+
+                <!-- Jika SUDAH menjawab: ringkas jadi 1 baris status + tombol Ubah -->
+                <div v-else class="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border"
+                  :class="rsvpMap[item.id_info] === 'Hadir' ? 'bg-emerald-100/80 border-emerald-300 text-emerald-900' : 'bg-slate-100 border-slate-300 text-slate-800'">
+                  <span class="text-[13px] font-bold inline-flex items-center gap-1.5">
+                    <i :class="rsvpMap[item.id_info] === 'Hadir' ? 'ti ti-circle-check-filled text-emerald-700' : 'ti ti-circle-x-filled text-slate-600'" class="text-base"></i>
+                    {{ rsvpMap[item.id_info] === 'Hadir' ? 'Anda akan hadir' : 'Anda tidak hadir' }}
+                  </span>
+                  <button @click="clearRsvp(item.id_info)" class="text-[13px] font-bold underline opacity-80 hover:opacity-100">
+                    Ubah
+                  </button>
+                </div>
+
+                <div class="flex items-center justify-between text-[13px] pt-0.5">
+                  <span class="text-slate-600 font-medium">
+                    {{ rsvpMap[item.id_info] ? 'Tercatat di perangkat ini' : 'Anda belum menjawab' }}
+                  </span>
+                  <button @click="addToCalendar(item)" class="font-bold text-emerald-800 hover:underline inline-flex items-center gap-1">
+                    <i class="ti ti-calendar-plus text-sm"></i> Tambah ke kalender
+                  </button>
+                </div>
+              </template>
+            </div>
+          </div>
+
+          <!-- 2. SEKSI PENGUMUMAN & AGENDA LAINNYA (Otomatis sembunyi jika hanya ada info Penting) -->
+          <div v-if="filteredRegularInfo.length > 0 || filteredPinnedInfo.length === 0" class="space-y-2.5">
+            <h2 class="text-base font-bold text-slate-900">
+              {{ infoFilter === 'Semua' ? 'Pengumuman & Info' : infoFilter }}
+            </h2>
+
+            <div v-if="filteredRegularInfo.length === 0 && filteredPinnedInfo.length === 0"
+              class="bg-white rounded-2xl p-6 text-center text-[13px] text-slate-600 border border-slate-200">
+              Belum ada informasi pada kategori ini.
+            </div>
+
+            <div v-else-if="filteredRegularInfo.length > 0" class="space-y-2.5">
+              <div v-for="item in filteredRegularInfo" :key="item.id_info"
+                @click="openInfoDetail(item)"
+                class="bg-white rounded-2xl p-4 border border-slate-200 flex items-center justify-between gap-3 cursor-pointer active:scale-[0.99] transition shadow-sm">
+                <div class="flex items-start gap-3 min-w-0 flex-1">
+                  <!-- Blok tanggal mini khusus kategori Agenda -->
+                  <div v-if="item.kategori === 'Agenda' && parseInfoMeta(item).dateBox"
+                    class="w-12 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-center shrink-0">
+                    <p class="text-[10px] font-bold uppercase text-emerald-800 leading-none">{{ parseInfoMeta(item).dateBox.bulan }}</p>
+                    <p class="text-lg font-extrabold text-slate-900 leading-tight">{{ parseInfoMeta(item).dateBox.tgl }}</p>
+                    <p class="text-[10px] font-semibold text-slate-600 leading-none">{{ parseInfoMeta(item).dateBox.hari }}</p>
+                  </div>
+
+                  <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex items-center gap-1.5 flex-wrap text-[12px] text-slate-600 font-medium">
+                      <span v-if="item.kategori === 'Berita Duka'" class="px-2 py-0.5 rounded-full bg-slate-800 text-white text-[11px] font-bold">Berita Duka</span>
+                      <span v-else-if="infoFilter === 'Semua'" class="text-emerald-800 font-bold">{{ item.kategori }}</span>
+                      <span v-if="parseInfoMeta(item).subWaktu">· {{ parseInfoMeta(item).subWaktu }}</span>
+                      <span v-if="isInfoNew(item)" class="px-1.5 py-0.5 rounded bg-rose-100 text-rose-700 text-[10px] font-bold">Baru</span>
+                    </div>
+                    <p class="text-sm font-bold text-slate-900 leading-snug">{{ item.judul }}</p>
+                    <p class="text-[13px] text-slate-600 line-clamp-2">{{ item.isi }}</p>
+                  </div>
+                </div>
+                <i class="ti ti-chevron-right text-lg text-slate-400 shrink-0"></i>
+              </div>
+            </div>
+          </div>
+
+          <!-- 3. SEKSI FASILITAS RT (Inventaris untuk Warga) -->
+          <div class="space-y-2.5 pt-1">
+            <h2 class="text-base font-bold text-slate-900">Fasilitas RT</h2>
+            <div v-if="aset.items.length === 0"
+              class="bg-white rounded-2xl p-5 text-center text-[13px] text-slate-600 border border-slate-200">
+              Belum ada data fasilitas RT.
+            </div>
+            <div v-else class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden shadow-sm">
+              <div v-for="brg in aset.items" :key="brg.id_aset"
+                class="p-3.5 flex items-center justify-between gap-3">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <p class="text-sm font-bold text-slate-900">{{ brg.nama_barang }}</p>
+                    <span class="text-[11px] font-bold px-2 py-0.5 rounded-full"
+                      :class="brg.kondisi === 'Baik' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'">
+                      {{ brg.kondisi === 'Baik' ? 'Tersedia' : brg.kondisi }}
+                    </span>
+                  </div>
+                  <p class="text-[13px] text-slate-600 mt-0.5">
+                    {{ brg.jumlah }} unit · {{ brg.lokasi_simpan }} · PJ: {{ brg.penanggung_jawab }}
+                  </p>
+                </div>
+                <button @click="pinjamFasilitasWa(brg)"
+                  class="min-h-[40px] px-3 rounded-xl border border-emerald-700 text-emerald-800 bg-white text-[13px] font-bold inline-flex items-center gap-1 shrink-0 hover:bg-emerald-50 active:scale-95 transition">
+                  <i class="ti ti-brand-whatsapp text-base"></i> Pinjam
+                </button>
+              </div>
+            </div>
+          </div>
+
+        </section>
+
+        <!-- ========================================== -->
+        <!-- TAB 5: AKUN / LOGIN                        -->
+        <!-- ========================================== -->
+        <section v-else-if="activeTab === 'akun'" key="akun" class="space-y-4">
+          <!-- BELUM LOGIN -->
+          <div v-if="!user" class="bg-white rounded-2xl p-5 border border-slate-200 shadow-sm space-y-4">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Masuk Akun Kepala Keluarga</h2>
+              <p class="text-[13px] text-slate-600 mt-0.5">Gunakan No. WA terdaftar & PIN 6 digit dari pengurus RT.</p>
+            </div>
+
+            <form @submit.prevent="submitLoginPin" class="space-y-3">
+              <div>
+                <label class="block text-[13px] font-semibold text-slate-700 mb-1">Nomor WhatsApp</label>
+                <input v-model="loginForm.no_wa" type="tel" required placeholder="081234567890"
+                  class="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+              </div>
+              <div>
+                <label class="block text-[13px] font-semibold text-slate-700 mb-1">PIN (6 Digit)</label>
+                <input v-model="loginForm.pin" type="password" inputmode="numeric" maxlength="6" required
+                  placeholder="••••••"
+                  class="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300 text-sm tracking-widest focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+              </div>
+              <button :disabled="loadingAuth" type="submit"
+                class="w-full min-h-[46px] rounded-xl bg-emerald-700 text-white font-bold text-sm disabled:opacity-60">
+                {{ loadingAuth ? 'Memeriksa...' : 'Masuk' }}
+              </button>
+            </form>
+
+            <div v-if="config.google_client_id" class="pt-3 border-t border-slate-100">
+              <p class="text-xs text-center text-slate-500 mb-2">Atau masuk 1 klik jika akun Google sudah tertaut</p>
+              <div id="google-signin-btn" class="flex justify-center"></div>
+            </div>
+          </div>
+
+          <!-- SUDAH LOGIN -->
+          <template v-else>
+            <!-- 1. Kartu Profil -->
+            <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3.5">
+              <div class="flex items-center gap-3.5">
+                <div class="w-14 h-14 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-lg flex items-center justify-center shrink-0">
+                  {{ userInitials }}
+                </div>
+                <div class="min-w-0 flex-1">
+                  <h2 class="text-base font-bold text-slate-900 leading-snug">{{ user.nama_kk }}</h2>
+                  <p class="text-[13px] text-slate-600 mt-0.5">
+                    {{ user.blok_rumah || '-' }} · {{ isPengurus ? (user.role + ' ' + (config.nama_rt || '')) : ('KK ' + (user.status_hunian || 'Tetap')) }}
+                  </p>
+                  <p v-if="!isPengurus" class="text-[13px] text-slate-600 font-medium mt-0.5">
+                    {{ formatWaPretty(user.no_wa) }}
+                  </p>
+                </div>
+                <button v-if="isPengurus" @click="openEditProfil()"
+                  class="min-h-[38px] px-2.5 text-[13px] font-bold text-emerald-700 hover:underline shrink-0">
+                  Ubah
+                </button>
+              </div>
+
+              <button v-if="!isPengurus" @click="openEditProfil()"
+                class="w-full min-h-[44px] rounded-xl border border-emerald-700 text-emerald-800 bg-white text-[13px] font-bold hover:bg-emerald-50">
+                Ubah Profil
+              </button>
+            </div>
+
+
+
+            <!-- 3. Banner Kelengkapan Data Keluarga (Mode Warga jika belum isi anggota) -->
+            <div v-if="!isPengurus && myAnggotaCount === 0"
+              class="bg-amber-50/80 border border-amber-300 rounded-2xl p-4 flex items-center justify-between gap-3">
+              <div class="min-w-0">
+                <p class="text-sm font-bold text-slate-900">Data keluarga belum lengkap</p>
+                <p class="text-[13px] text-slate-700 mt-0.5">Dibutuhkan untuk mengajukan surat</p>
+              </div>
+              <button @click="activeModal = 'keluarga'"
+                class="min-h-[44px] px-4 rounded-xl bg-emerald-700 text-white text-[13px] font-bold shrink-0">
+                Lengkapi
+              </button>
+            </div>
+
+            <!-- 4. Daftar Menu Satu Kartu Rapi (Tanpa Kartu di Dalam Kartu) -->
+            <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden divide-y divide-slate-100">
+
+              <!-- MODE PENGURUS -->
+              <template v-if="isPengurus">
+                <div class="px-4 pt-3.5 pb-2 bg-slate-50/70">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Pengaturan RT</h3>
+                </div>
+
+                <button v-if="isAdmin" @click="activeModal = 'pengaturan'"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Pengaturan RT, QRIS & TTD Surat</span>
+                  <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                </button>
+
+                <button v-if="isSekretaris" @click="activeModal = 'warga-admin'"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Kelola Warga, KK & Hak Akses</span>
+                  <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                </button>
+
+                <button @click="activeModal = 'info-aset'"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Kelola Info & Fasilitas RT</span>
+                  <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                </button>
+
+                <button v-if="isBendahara" @click="activeModal = 'verif'"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Antrean Verifikasi Iuran</span>
+                  <span class="inline-flex items-center gap-2">
+                    <span v-if="pendingIuranCount > 0" class="px-2 py-0.5 rounded-full bg-amber-500 text-white text-xs font-bold">{{ pendingIuranCount }}</span>
+                    <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                  </span>
+                </button>
+
+                <button v-if="isBendahara" @click="exportRekapCsv()"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Rekap & Export Iuran</span>
+                  <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                </button>
+
+                <div class="px-4 pt-3.5 pb-2 bg-slate-50/70">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Akun Saya</h3>
+                </div>
+
+                <button @click="activeModal = 'pin'"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Ganti PIN</span>
+                  <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                </button>
+
+                <button @click="showNotifModal = true"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Notifikasi</span>
+                  <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                </button>
+
+                <button @click="showTextSizeModal = true"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Ukuran Teks</span>
+                  <span class="inline-flex items-center gap-1.5 text-[13px] text-slate-600 font-medium">
+                    {{ textSizeLabel }} <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                  </span>
+                </button>
+
+                <button @click="showAboutModal = true"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Tentang Aplikasi</span>
+                  <span class="inline-flex items-center gap-1.5 text-[13px] text-slate-600 font-medium">
+                    v1.0 <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                  </span>
+                </button>
+              </template>
+
+              <!-- MODE WARGA -->
+              <template v-else>
+                <div class="px-4 pt-3.5 pb-2 bg-slate-50/70">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Akun & Keamanan</h3>
+                </div>
+
+                <button @click="activeModal = 'keluarga'"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Data Anggota Keluarga</span>
+                  <span class="inline-flex items-center gap-1.5 text-[13px] text-slate-600 font-medium">
+                    <span v-if="myAnggotaCount > 0">{{ myAnggotaCount }} jiwa</span>
+                    <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                  </span>
+                </button>
+
+                <button @click="activeModal = 'pin'"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Ganti PIN</span>
+                  <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                </button>
+
+                <div class="px-4 pt-3.5 pb-2 bg-slate-50/70">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Pengaturan</h3>
+                </div>
+
+                <button @click="showNotifModal = true"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Notifikasi</span>
+                  <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                </button>
+
+                <button @click="showTextSizeModal = true"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Ukuran Teks</span>
+                  <span class="inline-flex items-center gap-1.5 text-[13px] text-slate-600 font-medium">
+                    {{ textSizeLabel }} <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                  </span>
+                </button>
+
+                <div class="px-4 pt-3.5 pb-2 bg-slate-50/70">
+                  <h3 class="text-xs font-bold uppercase tracking-wider text-slate-700">Bantuan</h3>
+                </div>
+
+                <button @click="hubungiPengurusWa()"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Hubungi Pengurus RT</span>
+                  <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                </button>
+
+                <button @click="showPrivacyModal = true"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Privasi & Data Saya</span>
+                  <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                </button>
+
+                <button @click="showAboutModal = true"
+                  class="w-full min-h-[48px] px-4 flex items-center justify-between text-left hover:bg-slate-50">
+                  <span class="text-sm font-medium text-slate-900">Tentang Aplikasi</span>
+                  <span class="inline-flex items-center gap-1.5 text-[13px] text-slate-600 font-medium">
+                    v1.0 <i class="ti ti-chevron-right text-lg text-slate-600"></i>
+                  </span>
+                </button>
+              </template>
+            </div>
+
+            <!-- 5. Tombol Keluar di Paling Bawah (Sekunder + Konfirmasi) -->
+            <button @click="showLogoutConfirm = true"
+              class="w-full min-h-[48px] rounded-2xl border border-rose-600 bg-white text-rose-700 text-sm font-bold hover:bg-rose-50 transition">
+              Keluar
+            </button>
+          </template>
+        </section>
+        </transition>
+      </main>
+
+      <!-- Bottom Navigation -->
+      <nav
+        class="fixed bottom-0 left-0 right-0 max-w-md mx-auto bg-white border-t border-slate-200 grid grid-cols-5 text-xs font-medium z-20">
+        <button v-for="t in navTabs" :key="t.id" @click="activeTab = t.id"
+          :class="activeTab === t.id ? 'text-emerald-700 font-bold' : 'text-slate-500'"
+          class="py-2 flex flex-col items-center gap-0.5 relative">
+          <span class="relative inline-flex">
+            <i :class="['ti', t.icon, 'text-xl leading-none']"></i>
+            <span v-if="t.id === 'info' && hasUnreadInfo"
+              class="w-2 h-2 rounded-full bg-rose-500 absolute -top-0.5 -right-1"></span>
+          </span>
+          <span>{{ t.label }}</span>
+        </button>
+      </nav>
+
+      <!-- AREA CETAK PDF LAPORAN KAS (Tersembunyi di layar, muncul saat Print/Save PDF) -->
+      <div class="hidden print-only p-6 text-slate-900 bg-white">
+        <div class="text-center border-b-2 border-slate-800 pb-3 mb-4">
+          <h1 class="text-lg font-bold uppercase">LAPORAN KAS {{ config.nama_rt || 'RT' }}</h1>
+          <p class="text-xs text-slate-600">{{ config.alamat_rt || '' }}</p>
+          <p class="text-xs font-semibold mt-1">
+            Periode: {{ kasPrintBulan ? (bulanList.find(b => b.k === kasPrintBulan)?.l + ' ' + tahunAktif) : ('Tahun ' + tahunAktif) }}
+          </p>
+        </div>
+
+        <div class="grid grid-cols-3 gap-3 mb-4 text-xs">
+          <div class="p-2.5 border border-slate-300 rounded">
+            <p class="text-slate-500">Total Masuk</p>
+            <p class="text-sm font-bold text-emerald-700">{{ rp(kasFilteredRingkasan.masuk) }}</p>
+          </div>
+          <div class="p-2.5 border border-slate-300 rounded">
+            <p class="text-slate-500">Total Keluar</p>
+            <p class="text-sm font-bold text-rose-700">{{ rp(kasFilteredRingkasan.keluar) }}</p>
+          </div>
+          <div class="p-2.5 border border-slate-300 rounded">
+            <p class="text-slate-500">Saldo Kas Saat Ini</p>
+            <p class="text-sm font-bold text-slate-900">{{ rp(kas.ringkasan_total.saldo_akhir) }}</p>
+          </div>
+        </div>
+
+        <table class="w-full text-xs border-collapse border border-slate-300">
+          <thead>
+            <tr class="bg-slate-100">
+              <th class="border border-slate-300 p-2 text-left">Tanggal</th>
+              <th class="border border-slate-300 p-2 text-left">Kategori</th>
+              <th class="border border-slate-300 p-2 text-left">Uraian Transaksi</th>
+              <th class="border border-slate-300 p-2 text-right">Masuk</th>
+              <th class="border border-slate-300 p-2 text-right">Keluar</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="tr in kasFilteredList" :key="'p-' + tr.id_kas">
+              <td class="border border-slate-300 p-1.5 whitespace-nowrap">{{ formatTglIndo(tr.tanggal) }}</td>
+              <td class="border border-slate-300 p-1.5">{{ tr.kategori }}</td>
+              <td class="border border-slate-300 p-1.5">{{ tr.deskripsi }}</td>
+              <td class="border border-slate-300 p-1.5 text-right">{{ tr.tipe === 'Masuk' ? rp(tr.nominal) : '-' }}</td>
+              <td class="border border-slate-300 p-1.5 text-right">{{ tr.tipe === 'Keluar' ? rp(tr.nominal) : '-' }}</td>
+            </tr>
+          </tbody>
+        </table>
+
+        <div class="grid grid-cols-2 gap-8 mt-8 text-xs text-center">
+          <div>
+            <p>Mengetahui,</p>
+            <p class="font-semibold">Ketua {{ config.nama_rt || 'RT' }}</p>
+            <div class="h-14"></div>
+            <p class="font-bold underline">{{ config.nama_ketua_rt || '.........................' }}</p>
+          </div>
+          <div>
+            <p>Dicetak: {{ new Date().toLocaleDateString('id-ID') }}</p>
+            <p class="font-semibold">Bendahara</p>
+            <div class="h-14"></div>
+            <p class="font-bold underline">{{ user?.nama_kk || '.........................' }}</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Komponen Modal Modul 1: Kas & Iuran -->
+      <kas-iuran-modals :active-modal="['bayar', 'verif', 'tunai', 'kas'].includes(activeModal) ? activeModal : ''"
+        :user="user" :config="config" :tahun="tahunAktif" :kas-item="selectedKasItem"
+        @close="activeModal = ''; selectedKasItem = null" @refresh="refreshAll()"
+        @toast="showToast($event.message, $event.type)"></kas-iuran-modals>
+
+      <!-- Komponen Modal Modul 2: Surat & Keluarga -->
+      <surat-keluarga-modals
+        :active-modal="['keluarga', 'surat', 'surat-admin'].includes(activeModal) ? activeModal : ''" :user="user"
+        :config="config" @close="activeModal = ''" @switch-modal="activeModal = $event" @refresh="refreshAll()"
+        @toast="showToast($event.message, $event.type)"></surat-keluarga-modals>
+
+      <!-- Komponen Modal Modul 3: Admin & Profil -->
+      <admin-profil-modals
+        :active-modal="['pin', 'warga-admin', 'info-aset', 'pengaturan'].includes(activeModal) ? activeModal : ''"
+        :user="user" :config="config" @close="activeModal = ''" @user-updated="user = $event" @refresh="refreshAll()"
+        @toast="showToast($event.message, $event.type)"></admin-profil-modals>
+
+      <!-- Komponen Modal Tahap 3: Lapor Lingkungan -->
+      <lapor-modals :active-modal="['lapor-baru', 'lapor-list'].includes(activeModal) ? activeModal : ''" :user="user"
+        :default-kategori="laporDefaultKategori"
+        @close="activeModal = ''" @refresh="refreshAll()"
+        @toast="showToast($event.message, $event.type)"></lapor-modals>
+
+      <!-- Modal Cek Keaslian Surat (QR) -->
+      <transition name="modal-fade">
+      <div v-if="showQrModal"
+        class="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center no-print">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl overflow-hidden shadow-xl">
+          <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <h3 class="text-sm font-bold text-slate-900">Verifikasi Keaslian Surat RT</h3>
+            <button @click="showQrModal = false"
+              class="w-8 h-8 rounded-full bg-slate-200/70 text-slate-600 inline-flex items-center justify-center">
+              <i class="ti ti-x text-base"></i>
+            </button>
+          </div>
+          <div class="p-4 space-y-3 text-[13px]">
+            <p class="text-slate-600">Masukkan kode unik yang tertera di bawah QR Code pada Surat Pengantar RT.</p>
+            <div class="flex gap-2">
+              <input v-model="qrInput" type="text" placeholder="Contoh: SRT-44A8FC3D"
+                class="flex-1 min-h-[44px] px-3 rounded-xl border border-slate-300 uppercase focus:outline-none focus:ring-2 focus:ring-emerald-600" />
+              <button @click="verifyQr(qrInput)" class="min-h-[44px] px-5 rounded-xl bg-emerald-700 text-white font-bold">
+                Cek
+              </button>
+            </div>
+
+            <div v-if="qrResult" class="rounded-2xl p-3.5 border"
+              :class="qrResult.valid ? 'bg-emerald-50 border-emerald-200' : 'bg-rose-50 border-rose-200'">
+              <p class="font-bold text-sm inline-flex items-center gap-1.5"
+                :class="qrResult.valid ? 'text-emerald-800' : 'text-rose-700'">
+                <i :class="qrResult.valid ? 'ti ti-rosette-discount-check' : 'ti ti-circle-x'" class="text-base"></i>
+                {{ qrResult.valid ? 'Surat Resmi Terverifikasi' : 'Surat Tidak Valid' }}
+              </p>
+              <div v-if="qrResult.valid" class="mt-2 space-y-1 text-slate-700">
+                <p><b>Nomor:</b> {{ qrResult.nomor_surat }}</p>
+                <p><b>Jenis:</b> {{ qrResult.jenis_surat }}</p>
+                <p><b>Nama:</b> {{ qrResult.nama_warga }} ({{ qrResult.nik_masked }})</p>
+                <p><b>Disetujui:</b> {{ qrResult.disetujui_oleh }}</p>
+              </div>
+              <p v-else class="mt-1 text-rose-600">{{ qrResult.message }}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      </transition>
+
+      <!-- Modal Matriks 12 Bulan (Khusus Pengurus) -->
+      <transition name="modal-fade">
+      <div v-if="showMatriksModal"
+        class="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center no-print">
+        <div class="bg-white w-full max-w-md max-h-[85vh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-xl">
+          <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <h3 class="text-sm font-bold text-slate-900">Matriks Iuran 12 Bulan ({{ tahunAktif }})</h3>
+            <button @click="showMatriksModal = false"
+              class="w-8 h-8 rounded-full bg-slate-200/70 text-slate-600 inline-flex items-center justify-center">
+              <i class="ti ti-x text-base"></i>
+            </button>
+          </div>
+          <div class="overflow-auto flex-1">
+            <table class="w-full text-xs border-collapse">
+              <thead class="bg-slate-50 text-slate-600 border-b border-slate-200 sticky top-0">
+                <tr>
+                  <th class="text-left p-2.5 sticky left-0 bg-slate-50 z-10 min-w-[125px]">Kepala Keluarga</th>
+                  <th v-for="m in bulanList" :key="m.k" class="p-2 text-center font-semibold">{{ m.l }}</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr v-for="kk in matriks.daftar_kk" :key="kk.id_kk">
+                  <td class="p-2.5 sticky left-0 bg-white font-semibold text-slate-800">
+                    <div class="truncate max-w-[115px]">{{ kk.nama_kk }}</div>
+                    <div class="text-[11px] text-slate-500 font-normal">{{ kk.blok_rumah }}</div>
+                  </td>
+                  <td v-for="m in bulanList" :key="m.k" class="p-2 text-center">
+                    <i v-if="kk.bulan[m.k] === 'Lunas'" class="ti ti-circle-check-filled text-emerald-600 text-base"></i>
+                    <i v-else-if="kk.bulan[m.k] === 'Menunggu Verifikasi'" class="ti ti-clock-filled text-amber-500 text-base"></i>
+                    <span v-else class="text-slate-300">—</span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+      </transition>
+      <!-- Modal Detail Info RT -->
+      <transition name="modal-fade">
+      <div v-if="selectedInfo"
+        class="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center no-print">
+        <div class="bg-white w-full max-w-md max-h-[88vh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-xl">
+          <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <span class="text-xs font-bold uppercase px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800">
+              {{ selectedInfo.kategori }}
+            </span>
+            <button @click="selectedInfo = null"
+              class="w-8 h-8 rounded-full bg-slate-200/70 text-slate-600 inline-flex items-center justify-center">
+              <i class="ti ti-x text-base"></i>
+            </button>
+          </div>
+          <div class="p-4 overflow-y-auto space-y-3 text-[13px]">
+            <h3 class="text-base font-bold text-slate-900 leading-snug">{{ selectedInfo.judul }}</h3>
+            <p v-if="parseInfoMeta(selectedInfo).subWaktu" class="text-emerald-800 font-semibold inline-flex items-center gap-1.5">
+              <i class="ti ti-calendar-event text-base"></i> {{ parseInfoMeta(selectedInfo).subWaktu }}
+            </p>
+            <p class="text-slate-700 whitespace-pre-line leading-relaxed pt-1 border-t border-slate-100">
+              {{ selectedInfo.isi }}
+            </p>
+
+            <div v-if="selectedInfo.kategori === 'Agenda' || parseInfoMeta(selectedInfo).dateBox" class="pt-3 border-t border-slate-100 space-y-2.5">
+              <div class="grid grid-cols-2 gap-2.5">
+                <button @click="setRsvp(selectedInfo.id_info, 'Hadir')"
+                  class="min-h-[44px] rounded-xl bg-emerald-700 text-white font-bold inline-flex items-center justify-center gap-1">
+                  <i v-if="rsvpMap[selectedInfo.id_info] === 'Hadir'" class="ti ti-check text-base"></i> Hadir
+                </button>
+                <button @click="setRsvp(selectedInfo.id_info, 'Tidak hadir')"
+                  class="min-h-[44px] rounded-xl border border-emerald-700 text-emerald-800 font-bold inline-flex items-center justify-center gap-1">
+                  <i v-if="rsvpMap[selectedInfo.id_info] === 'Tidak hadir'" class="ti ti-x text-base"></i> Tidak hadir
+                </button>
+              </div>
+              <button @click="addToCalendar(selectedInfo)"
+                class="w-full min-h-[42px] rounded-xl bg-slate-100 text-slate-800 font-bold inline-flex items-center justify-center gap-1.5">
+                <i class="ti ti-calendar-plus text-base"></i> Tambah ke Kalender
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      </transition>
+
+      <!-- Modal Buat Info RT (Khusus Pengurus) -->
+      <transition name="modal-fade">
+      <div v-if="showBuatInfoModal"
+        class="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center no-print">
+        <div class="bg-white w-full max-w-md max-h-[90vh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-xl">
+          <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <h3 class="text-sm font-bold text-slate-900">Buat Info RT</h3>
+            <button @click="showBuatInfoModal = false"
+              class="w-8 h-8 rounded-full bg-slate-200/70 text-slate-600 inline-flex items-center justify-center">
+              <i class="ti ti-x text-base"></i>
+            </button>
+          </div>
+          <div class="p-4 overflow-y-auto space-y-3.5 text-[13px]">
+            <div>
+              <label class="block font-bold text-slate-800 mb-1.5">Jenis info</label>
+              <div class="grid grid-cols-3 gap-2">
+                <button v-for="j in ['Pengumuman', 'Agenda', 'Berita Duka']" :key="j" type="button"
+                  @click="buatInfoForm.kategori = j"
+                  :class="buatInfoForm.kategori === j ? 'bg-emerald-700 text-white border-emerald-700' : 'bg-white text-slate-800 border-slate-300'"
+                  class="min-h-[42px] rounded-xl border font-bold text-xs">
+                  {{ j }}
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label class="block font-bold text-slate-800 mb-1">Judul</label>
+              <input v-model="buatInfoForm.judul" type="text" required placeholder="Contoh: Kerja Bakti Minggu Pagi"
+                class="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300" />
+            </div>
+
+            <div>
+              <label class="block font-bold text-slate-800 mb-1">Isi</label>
+              <textarea v-model="buatInfoForm.isi" rows="3" required placeholder="Tulis detail informasi untuk warga..."
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300"></textarea>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5">
+              <div>
+                <label class="block font-bold text-slate-800 mb-1">Tanggal (Opsional)</label>
+                <input v-model="buatInfoForm.tanggal" type="date"
+                  class="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 bg-white" />
+              </div>
+              <div>
+                <label class="block font-bold text-slate-800 mb-1">Jam (Opsional)</label>
+                <input v-model="buatInfoForm.jam" type="time"
+                  class="w-full min-h-[44px] px-3 rounded-xl border border-slate-300 bg-white" />
+              </div>
+            </div>
+
+            <div>
+              <label class="block font-bold text-slate-800 mb-1">Lokasi (Opsional)</label>
+              <input v-model="buatInfoForm.lokasi" type="text" placeholder="Contoh: Depan Balai RT"
+                class="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300" />
+            </div>
+
+            <div class="bg-slate-50 rounded-2xl border border-slate-200 divide-y divide-slate-200">
+              <label class="p-3.5 flex items-center justify-between cursor-pointer">
+                <span class="font-semibold text-slate-800">Tandai penting</span>
+                <input v-model="buatInfoForm.pin_atas" type="checkbox" class="w-5 h-5 accent-emerald-700 rounded" />
+              </label>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 pt-1">
+              <button type="button" :disabled="savingInfo" @click="submitBuatInfo('Arsip')"
+                class="min-h-[46px] rounded-xl border border-emerald-700 text-emerald-800 bg-white font-bold text-sm disabled:opacity-60">
+                Simpan Draf
+              </button>
+              <button type="button" :disabled="savingInfo" @click="submitBuatInfo('Aktif')"
+                class="min-h-[46px] rounded-xl bg-emerald-700 text-white font-bold text-sm disabled:opacity-60">
+                {{ savingInfo ? 'Menyimpan...' : 'Terbitkan' }}
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+      </transition>
+
+      <!-- Modal Konfirmasi Keluar -->
+      <transition name="modal-fade">
+      <div v-if="showLogoutConfirm"
+        class="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center no-print">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-4 shadow-xl">
+          <div>
+            <h3 class="text-lg font-bold text-slate-900">Keluar dari akun?</h3>
+            <p class="text-sm text-slate-600 mt-1.5 leading-relaxed">
+              Anda perlu masuk lagi dengan nomor WhatsApp dan PIN. Pengajuan dan riwayat Anda tetap tersimpan.
+            </p>
+          </div>
+          <div class="space-y-2.5 pt-1">
+            <button @click="confirmLogout()"
+              class="w-full min-h-[48px] rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-sm font-bold">
+              Keluar
+            </button>
+            <button @click="showLogoutConfirm = false"
+              class="w-full min-h-[48px] rounded-xl border border-slate-300 bg-white text-slate-900 text-sm font-bold">
+              Batal
+            </button>
+          </div>
+        </div>
+      </div>
+      </transition>
+
+      <!-- Modal Ubah Profil -->
+      <transition name="modal-fade">
+      <div v-if="showEditProfilModal && user"
+        class="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center no-print">
+        <div class="bg-white w-full max-w-md max-h-[90vh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-xl">
+          <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <h3 class="text-sm font-bold text-slate-900">Ubah Profil</h3>
+            <button @click="showEditProfilModal = false"
+              class="w-8 h-8 rounded-full bg-slate-200/70 text-slate-600 inline-flex items-center justify-center">
+              <i class="ti ti-x text-base"></i>
+            </button>
+          </div>
+          <div class="p-4 overflow-y-auto space-y-3.5 text-[13px]">
+            <div class="flex items-center gap-3.5">
+              <div class="w-16 h-16 rounded-full bg-emerald-100 text-emerald-800 font-extrabold text-xl flex items-center justify-center">
+                {{ userInitials }}
+              </div>
+              <p class="text-slate-600 text-xs">Avatar otomatis menggunakan inisial nama Kepala Keluarga.</p>
+            </div>
+
+            <div>
+              <label class="block font-bold text-slate-800 mb-1">Nama lengkap</label>
+              <input v-model="editProfilForm.nama_kk" type="text"
+                class="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300" />
+              <p class="text-xs text-slate-600 mt-1">Nama di KK diatur lewat Data Anggota Keluarga.</p>
+            </div>
+
+            <div>
+              <label class="block font-bold text-slate-800 mb-1">Nomor WhatsApp</label>
+              <input v-model="editProfilForm.no_wa" type="tel"
+                class="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-300" />
+              <p class="text-xs text-slate-600 mt-1">Dipakai untuk masuk dan notifikasi. Perubahan nomor akan dikonfirmasi pengurus RT.</p>
+            </div>
+
+            <div>
+              <label class="block font-bold text-slate-800 mb-1">Blok / No. rumah</label>
+              <input :value="user.blok_rumah || '-'" type="text" disabled
+                class="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-600" />
+              <p class="text-xs text-slate-600 mt-1">Untuk mengubah alamat, hubungi pengurus RT.</p>
+            </div>
+
+            <div>
+              <label class="block font-bold text-slate-800 mb-1">Status hunian</label>
+              <input :value="'KK ' + (user.status_hunian || 'Tetap')" type="text" disabled
+                class="w-full min-h-[44px] px-3.5 rounded-xl border border-slate-200 bg-slate-100 text-slate-600" />
+            </div>
+
+            <button @click="submitEditProfil()"
+              class="w-full min-h-[48px] rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold">
+              Ajukan Perubahan ke Pengurus
+            </button>
+          </div>
+        </div>
+      </div>
+      </transition>
+
+      <!-- Modal Ukuran Teks -->
+      <transition name="modal-fade">
+      <div v-if="showTextSizeModal"
+        class="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center no-print">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-3.5 shadow-xl">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-slate-900">Ukuran Teks</h3>
+            <button @click="showTextSizeModal = false" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 inline-flex items-center justify-center">
+              <i class="ti ti-x text-base"></i>
+            </button>
+          </div>
+          <p class="text-[13px] text-slate-600">Sesuaikan ukuran huruf agar nyaman dibaca di layar HP Anda.</p>
+          <div class="space-y-2">
+            <button v-for="opt in [{k:'normal', l:'Sedang (Standar)'}, {k:'large', l:'Besar (Nyaman)'}, {k:'xlarge', l:'Sangat Besar (Lansia)'}]"
+              :key="opt.k" @click="setTextSize(opt.k)"
+              :class="textSize === opt.k ? 'border-emerald-700 bg-emerald-50 text-emerald-900' : 'border-slate-200 bg-white text-slate-800'"
+              class="w-full min-h-[48px] px-4 rounded-xl border-2 text-sm font-bold flex items-center justify-between">
+              <span>{{ opt.l }}</span>
+              <i v-if="textSize === opt.k" class="ti ti-check text-lg text-emerald-700"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+      </transition>
+
+      <!-- Modal Notifikasi -->
+      <transition name="modal-fade">
+      <div v-if="showNotifModal"
+        class="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center no-print">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-3.5 shadow-xl">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-slate-900">Preferensi Notifikasi</h3>
+            <button @click="showNotifModal = false" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 inline-flex items-center justify-center">
+              <i class="ti ti-x text-base"></i>
+            </button>
+          </div>
+          <div class="divide-y divide-slate-100 border border-slate-200 rounded-2xl overflow-hidden text-sm">
+            <label v-for="n in [{k:'iuran', l:'Pengingat Iuran Bulanan'}, {k:'surat', l:'Status Surat Pengantar'}, {k:'pengumuman', l:'Pengumuman & Agenda RT'}, {k:'duka', l:'Berita Duka (Lelayu)'}]"
+              :key="n.k" class="p-3.5 flex items-center justify-between cursor-pointer bg-white">
+              <span class="font-medium text-slate-800">{{ n.l }}</span>
+              <input type="checkbox" v-model="notifPrefs[n.k]" @change="saveNotifPrefs()" class="w-5 h-5 accent-emerald-700 rounded" />
+            </label>
+          </div>
+          <button @click="showNotifModal = false" class="w-full min-h-[44px] rounded-xl bg-emerald-700 text-white text-sm font-bold">
+            Simpan
+          </button>
+        </div>
+      </div>
+      </transition>
+
+      <!-- Modal Privasi & Data -->
+      <transition name="modal-fade">
+      <div v-if="showPrivacyModal"
+        class="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center no-print">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-3.5 shadow-xl text-[13px]">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-slate-900">Privasi & Data Saya</h3>
+            <button @click="showPrivacyModal = false" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 inline-flex items-center justify-center">
+              <i class="ti ti-x text-base"></i>
+            </button>
+          </div>
+          <div class="space-y-2.5 text-slate-700 leading-relaxed">
+            <p><b>Siapa yang melihat data saya?</b> Data NIK, anggota keluarga, dan status iuran pribadi hanya dapat diakses oleh Anda dan Pengurus RT resmi.</p>
+            <p><b>Transparansi publik:</b> Halaman publik hanya menampilkan rekap saldo kas dan progres iuran kolektif tanpa nama warga.</p>
+            <p><b>Keamanan PIN:</b> PIN 6 digit disimpan dalam bentuk terenkripsi (hash) sehingga pengurus sekalipun tidak dapat melihat PIN Anda.</p>
+          </div>
+          <button @click="hubungiPengurusWa('Saya ingin mengajukan permintaan pembaruan/penghapusan data pribadi saya.')"
+            class="w-full min-h-[44px] rounded-xl border border-emerald-700 text-emerald-800 font-bold">
+            Ajukan Perubahan / Hapus Data via WA
+          </button>
+        </div>
+      </div>
+      </transition>
+
+      <!-- Modal Tentang Aplikasi -->
+      <transition name="modal-fade">
+      <div v-if="showAboutModal"
+        class="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center no-print">
+        <div class="bg-white w-full max-w-md rounded-t-3xl sm:rounded-3xl p-5 space-y-3.5 shadow-xl text-[13px]">
+          <div class="flex items-center justify-between">
+            <h3 class="text-base font-bold text-slate-900">Tentang Aplikasi</h3>
+            <button @click="showAboutModal = false" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 inline-flex items-center justify-center">
+              <i class="ti ti-x text-base"></i>
+            </button>
+          </div>
+          <div class="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+            <p class="text-sm font-bold text-slate-900">WargaRT Digital</p>
+            <p class="text-slate-600">Versi <b>1.0.0</b> · {{ config.nama_rt || 'Portal Warga' }}</p>
+            <p class="text-slate-600">Aplikasi transparansi kas, iuran, surat pengantar, dan informasi warga RT.</p>
+          </div>
+          <button @click="showAboutModal = false" class="w-full min-h-[44px] rounded-xl bg-emerald-700 text-white font-bold">
+            Tutup
+          </button>
+        </div>
+      </div>
+      </transition>
+
+      <!-- Modal Kontak Penting & Darurat -->
+      <transition name="modal-fade">
+      <div v-if="showKontakModal"
+        class="fixed inset-0 z-50 bg-slate-900/50 flex items-end sm:items-center justify-center no-print">
+        <div class="bg-white w-full max-w-md max-h-[85vh] rounded-t-3xl sm:rounded-3xl flex flex-col overflow-hidden shadow-xl">
+          <div class="px-4 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+            <h3 class="text-sm font-bold text-slate-900">Kontak Penting & Darurat</h3>
+            <button @click="showKontakModal = false"
+              class="w-8 h-8 rounded-full bg-slate-200/70 text-slate-600 inline-flex items-center justify-center">
+              <i class="ti ti-x text-base"></i>
+            </button>
+          </div>
+          <div class="p-4 overflow-y-auto space-y-3 text-[13px]">
+            <div class="p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-3">
+              <div>
+                <p class="text-xs font-bold uppercase text-emerald-800">Pengurus {{ config.nama_rt || 'RT' }}</p>
+                <p class="text-sm font-bold text-slate-900 mt-0.5">{{ config.nama_ketua_rt || 'Ketua RT' }}</p>
+              </div>
+              <button @click="hubungiPengurusWa()"
+                class="min-h-[40px] px-3.5 rounded-xl bg-emerald-700 text-white font-bold inline-flex items-center gap-1.5 shrink-0">
+                <i class="ti ti-brand-whatsapp text-base"></i> Chat WA
+              </button>
+            </div>
+
+            <div class="bg-white rounded-2xl border border-slate-200 divide-y divide-slate-100 overflow-hidden">
+              <a v-for="k in kontakDarurat" :key="k.tel" :href="'tel:' + k.tel"
+                class="p-3.5 flex items-center justify-between gap-3 hover:bg-slate-50">
+                <div>
+                  <p class="text-sm font-bold text-slate-900">{{ k.nama }}</p>
+                  <p class="text-xs text-slate-600">{{ k.ket }}</p>
+                </div>
+                <span class="min-h-[38px] px-3 rounded-xl bg-slate-100 text-slate-800 font-bold inline-flex items-center gap-1 shrink-0">
+                  <i class="ti ti-phone text-base text-emerald-700"></i> {{ k.tel }}
+                </span>
+              </a>
+            </div>
+          </div>
+        </div>
+      </div>
+      </transition>
+
+    </template>
+  </div>
+
+  <script src="/api.js"></script>
+  <script src="/mod-kas-iuran.js"></script>
+  <script src="/mod-surat-keluarga.js"></script>
+  <script src="/mod-admin-profil.js"></script>
+  <script src="/mod-lapor.js"></script>
+  <script>
+    const { createApp } = Vue;
+
+    const app = createApp({
+      data() {
+        return {
+          tenantError: null,
+          tenantLabel: '',
+          activeTab: 'beranda',
+          activeModal: '',
+          selectedKasItem: null,
+          pendingIuranCount: 0,
+          pendingSuratCount: 0,
+          pendingLaporCount: 0,
+          deferredPrompt: null,
+          kasPrintBulan: '',
+          kkPhoneMap: null,
+          showAllKas: false,
+          showQrModal: false,
+
+          // State Tab Iuran Baru (Pengurus & Warga)
+          iuranBulanAktif: String(new Date().getMonth() + 1).padStart(2, '0'),
+          iuranStatusFilter: 'Semua',
+          showMatriksModal: false,
+          pendingIuranList: [],
+          myIuranHistory: [],
+          mySuratList: [],
+          myLaporList: [],
+          laporDefaultKategori: 'Lampu Jalan / Fasilitas',
+
+          // State Tab Info RT Baru
+          infoFilter: 'Semua',
+          infoFilterTabs: ['Semua', 'Pengumuman', 'Agenda', 'Berita Duka', 'Jadwal Ronda'],
+          selectedInfo: null,
+          showBuatInfoModal: false,
+          savingInfo: false,
+          buatInfoForm: { kategori: 'Agenda', judul: '', isi: '', tanggal: '', jam: '', lokasi: '', pin_atas: false },
+          seenInfoIds: JSON.parse(localStorage.getItem('wargart_seen_info') || '[]'),
+          rsvpMap: JSON.parse(localStorage.getItem('wargart_rsvp') || '{}'),
+
+          // State Tab Akun Baru
+          viewMode: localStorage.getItem('wargart_view_mode') || 'pengurus',
+          myAnggotaCount: -1,
+          showLogoutConfirm: false,
+          showEditProfilModal: false,
+          editProfilForm: { nama_kk: '', no_wa: '' },
+          showTextSizeModal: false,
+          textSize: localStorage.getItem('wargart_text_size') || 'normal',
+          showNotifModal: false,
+          notifPrefs: JSON.parse(localStorage.getItem('wargart_notif') || '{"iuran":true,"surat":true,"pengumuman":true,"duka":true}'),
+          showPrivacyModal: false,
+          showAboutModal: false,
+          showKontakModal: false,
+          kontakDarurat: [
+            { nama: 'Layanan Darurat Nasional', ket: 'Polisi / Ambulans / Damkar', tel: '112' },
+            { nama: 'Polisi', ket: 'Gangguan keamanan & kriminalitas', tel: '110' },
+            { nama: 'Ambulans / Medis', ket: 'Gawat darurat kesehatan', tel: '119' },
+            { nama: 'Pemadam Kebakaran', ket: 'Kebakaran & evakuasi', tel: '113' },
+            { nama: 'PLN', ket: 'Gangguan listrik / padam', tel: '123' }
+          ],
+
+          syncing: false,
+          loadingAuth: false,
+          tahunAktif: String(new Date().getFullYear()),
+          toast: { message: '', type: 'info' },
+
+          config: {},
+          user: null,
+          loginForm: { no_wa: '', pin: '' },
+
+          kas: { ringkasan_total: { saldo_akhir: 0, total_masuk: 0, total_keluar: 0 }, transaksi: [] },
+          stats: { total_kk: 0, total_jiwa: 0, hunian: {} },
+          matriks: { nominal_default: 0, ringkasan: { total_terkumpul: 0 }, daftar_kk: [] },
+          infoList: [],
+          aset: { total_jenis: 0, items: [] },
+
+          qrInput: '',
+          qrResult: null,
+
+          navTabs: [
+            { id: 'beranda', label: 'Beranda', icon: 'ti-home' },
+            { id: 'iuran', label: 'Iuran', icon: 'ti-receipt' },
+            { id: 'layanan', label: 'Layanan', icon: 'ti-briefcase' },
+            { id: 'info', label: 'Info', icon: 'ti-speakerphone' },
+            { id: 'akun', label: 'Akun', icon: 'ti-user' }
+          ],
+          bulanList: [
+            { k: '01', l: 'Jan' }, { k: '02', l: 'Feb' }, { k: '03', l: 'Mar' },
+            { k: '04', l: 'Apr' }, { k: '05', l: 'Mei' }, { k: '06', l: 'Jun' },
+            { k: '07', l: 'Jul' }, { k: '08', l: 'Agu' }, { k: '09', l: 'Sep' },
+            { k: '10', l: 'Okt' }, { k: '11', l: 'Nov' }, { k: '12', l: 'Des' }
+          ]
+        };
+      },
+
+      computed: {
+        isBendahara() {
+          return this.user && ['ADMIN', 'BENDAHARA'].includes(this.user.role);
+        },
+        isSekretaris() {
+          return this.user && ['ADMIN', 'SEKRETARIS'].includes(this.user.role);
+        },
+        isAdmin() {
+          return this.user && this.user.role === 'ADMIN';
+        },
+        isPengurus() {
+          return this.user && ['ADMIN', 'BENDAHARA', 'SEKRETARIS'].includes(this.user.role);
+        },
+        userInitials() {
+          if (!this.user || !this.user.nama_kk) return 'W';
+          const words = String(this.user.nama_kk).trim().split(/\s+/).filter(Boolean);
+          if (words.length >= 2) return (words[0][0] + words[1][0]).toUpperCase();
+          return words[0].slice(0, 2).toUpperCase();
+        },
+        textSizeLabel() {
+          if (this.textSize === 'large') return 'Besar';
+          if (this.textSize === 'xlarge') return 'Sangat Besar';
+          return 'Sedang';
+        },
+        kasFilteredList() {
+          if (!this.kasPrintBulan) return this.kas.transaksi;
+          const prefix = `${this.tahunAktif}-${this.kasPrintBulan}`;
+          return this.kas.transaksi.filter((t) => String(t.tanggal).startsWith(prefix));
+        },
+        kasFilteredRingkasan() {
+          let masuk = 0;
+          let keluar = 0;
+          this.kasFilteredList.forEach((t) => {
+            if (t.tipe === 'Masuk') masuk += Number(t.nominal) || 0;
+            else keluar += Number(t.nominal) || 0;
+          });
+          return { masuk, keluar };
+        },
+        pinnedInfoList() {
+          if (!this.infoList || this.infoList.length === 0) return [];
+          const pinned = this.infoList.filter((i) => i.pin_atas);
+          return (pinned.length > 0 ? pinned : this.infoList.slice(0, 1)).slice(0, 2);
+        },
+        myIuranBulanIni() {
+          if (!this.user || !this.matriks.daftar_kk) return null;
+          const now = new Date();
+          const mm = String(now.getMonth() + 1).padStart(2, '0');
+          const yyyy = String(now.getFullYear());
+          const bulanObj = this.bulanList.find((b) => b.k === mm);
+          const myRow = this.matriks.daftar_kk.find((k) => String(k.id_kk) === String(this.user.id_kk));
+          const rawStatus = myRow ? myRow.bulan[mm] : '';
+          return {
+            label: `${bulanObj ? bulanObj.l : mm} ${yyyy}`,
+            status: rawStatus === 'Lunas' ? 'Lunas' : (rawStatus === 'Menunggu Verifikasi' ? 'Menunggu Verifikasi' : 'Belum dibayar')
+          };
+        },
+        labelBulanAktif() {
+          const b = this.bulanList.find((m) => m.k === this.iuranBulanAktif);
+          return `${b ? b.l : this.iuranBulanAktif} ${this.tahunAktif}`;
+        },
+        rekapBulanAktif() {
+          const list = this.matriks.daftar_kk || [];
+          const total = list.length;
+          let lunas = 0, menunggu = 0;
+          list.forEach((kk) => {
+            const st = kk.bulan?.[this.iuranBulanAktif];
+            if (st === 'Lunas') lunas++;
+            else if (st === 'Menunggu Verifikasi') menunggu++;
+          });
+          const belum = Math.max(0, total - lunas - menunggu);
+          const nom = Number(this.matriks.nominal_default) || 0;
+          return {
+            total, lunas, menunggu, belum,
+            pctLunas: total ? Math.round((lunas / total) * 100) : 0,
+            pctMenunggu: total ? Math.round((menunggu / total) * 100) : 0,
+            terkumpul: lunas * nom,
+            target: total * nom
+          };
+        },
+        filteredKkStatusBulan() {
+          const list = (this.matriks.daftar_kk || []).map((kk) => {
+            const raw = kk.bulan?.[this.iuranBulanAktif];
+            const statusBulan = raw === 'Lunas' ? 'Lunas' : (raw === 'Menunggu Verifikasi' ? 'Menunggu verifikasi' : 'Belum bayar');
+            return { ...kk, statusBulan };
+          });
+          if (this.iuranStatusFilter === 'Semua') return list;
+          if (this.iuranStatusFilter === 'Menunggu') return list.filter((k) => k.statusBulan === 'Menunggu verifikasi');
+          return list.filter((k) => k.statusBulan === this.iuranStatusFilter);
+        },
+        myTunggakanNominal() {
+          if (!this.user || !this.matriks.daftar_kk) return 0;
+          const myRow = this.matriks.daftar_kk.find((k) => String(k.id_kk) === String(this.user.id_kk));
+          if (!myRow) return 0;
+          const curMonth = new Date().getMonth() + 1;
+          const unpaidPrev = this.bulanList.filter(
+            (m) => Number(m.k) < curMonth && myRow.bulan?.[m.k] !== 'Lunas' && myRow.bulan?.[m.k] !== 'Menunggu Verifikasi'
+          ).length;
+          return unpaidPrev * (Number(this.matriks.nominal_default) || 0);
+        },
+        activePengajuan() {
+          if (!this.user) return null;
+          // Prioritaskan pengajuan Surat Pengantar yang masih berjalan / baru disetujui
+          const activeSurat = (this.mySuratList || []).find((s) => ['Diajukan', 'Diproses', 'Disetujui'].includes(s.status));
+          if (activeSurat) {
+            const stepMap = { Diajukan: 1, Diproses: 1, Disetujui: 3 };
+            const badgeMap = {
+              Diajukan: { text: 'Menunggu RT', cls: 'bg-amber-200/80 text-amber-900' },
+              Diproses: { text: 'Diperiksa RT', cls: 'bg-amber-200/80 text-amber-900' },
+              Disetujui: { text: 'Siap Diunduh', cls: 'bg-emerald-100 text-emerald-800' }
+            };
+            const b = badgeMap[activeSurat.status] || badgeMap.Diajukan;
+            return {
+              judul: activeSurat.jenis_surat || 'Surat Pengantar RT',
+              badge: b.text,
+              badgeClass: b.cls,
+              currentStep: stepMap[activeSurat.status] ?? 1,
+              targetModal: 'surat',
+              steps: [
+                { label: 'Diajukan' },
+                { label: 'Diperiksa' },
+                { label: 'Disetujui' },
+                { label: 'Siap' }
+              ]
+            };
+          }
+          // Fallback: Laporan warga yang masih Baru / Diproses
+          const activeLapor = (this.myLaporList || []).find(
+            (l) => String(l.id_kk) === String(this.user.id_kk) && ['Baru', 'Diproses'].includes(l.status)
+          );
+          if (activeLapor) {
+            const isDiproses = activeLapor.status === 'Diproses';
+            return {
+              judul: activeLapor.judul || activeLapor.kategori,
+              badge: isDiproses ? 'Diproses RT' : 'Menunggu RT',
+              badgeClass: 'bg-amber-200/80 text-amber-900',
+              currentStep: isDiproses ? 2 : 1,
+              targetModal: 'lapor-list',
+              steps: [
+                { label: 'Dikirim' },
+                { label: 'Diterima' },
+                { label: 'Diproses' },
+                { label: 'Selesai' }
+              ]
+            };
+          }
+          return null;
+        },
+        filteredInfoAll() {
+          const list = this.infoList || [];
+          if (this.infoFilter === 'Semua') return list;
+          return list.filter((i) => String(i.kategori).toLowerCase() === this.infoFilter.toLowerCase());
+        },
+        filteredPinnedInfo() {
+          return this.filteredInfoAll.filter((i) => i.pin_atas);
+        },
+        filteredRegularInfo() {
+          return this.filteredInfoAll.filter((i) => !i.pin_atas);
+        },
+        hasUnreadInfo() {
+          if (!this.infoList || this.infoList.length === 0) return false;
+          return this.infoList.some((i) => !this.seenInfoIds.includes(i.id_info));
+        }
+      },
+
+      watch: {
+        activeTab(tab) {
+          if (tab === 'akun' && !this.user && this.config.google_client_id) {
+            this.$nextTick(() => this.renderGoogleButton());
+          }
+          if (tab === 'info' && this.infoList.length > 0) {
+            this.markAllInfoSeen();
+          }
+        }
+      },
+
+      async mounted() {
+        this.applyTextSize(this.textSize);
+        this.registerServiceWorker();
+        const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone;
+        if (!isStandalone) {
+          window.addEventListener('beforeinstallprompt', (e) => {
+            e.preventDefault();
+            this.deferredPrompt = e;
+          });
+          window.addEventListener('appinstalled', () => {
+            this.deferredPrompt = null;
+          });
+        }
+        try {
+          const init = await RtApi.initTenant();
+          if (!init.ok) {
+            this.tenantError = init;
+            return;
+          }
+          this.tenantLabel = init.tenant.label;
+          this.hydrateFromCache();
+
+          const cekParam = new URLSearchParams(window.location.search).get('cek');
+          if (cekParam) {
+            this.qrInput = cekParam;
+            this.showQrModal = true;
+            this.verifyQr(cekParam);
+          }
+          await this.refreshAll();
+        } catch (err) {
+          this.showToast(err.message, 'error');
+        }
+      },
+
+      methods: {
+        async installPwa() {
+          if (!this.deferredPrompt) return;
+          this.deferredPrompt.prompt();
+          const { outcome } = await this.deferredPrompt.userChoice;
+          if (outcome === 'accepted') {
+            this.deferredPrompt = null;
+          }
+        },
+
+        formatTglIndo(isoDate) {
+          const s = String(isoDate || '').slice(0, 10);
+          const parts = s.split('-');
+          if (parts.length !== 3) return s;
+          const b = this.bulanList.find((m) => m.k === parts[1]);
+          return `${Number(parts[2])} ${b ? b.l : parts[1]} ${parts[0]}`;
+        },
+
+        formatKasItem(tr) {
+          const tgl = this.formatTglIndo(tr.tanggal);
+          const desc = String(tr.deskripsi || '');
+          const match = desc.match(/^Iuran\s+Wajib\s+Bulanan\s*\((\d{4})-(\d{2})\)\s*-\s*(.+)$/i);
+          if (match) {
+            const b = this.bulanList.find((m) => m.k === match[2]);
+            return {
+              judul: `Iuran Wajib ${b ? b.l : match[2]} ${match[1]}`,
+              sub: `${tgl} · ${match[3]}`
+            };
+          }
+          return {
+            judul: desc,
+            sub: `${tgl} · ${tr.kategori}`
+          };
+        },
+
+        openQuickAction(modalName) {
+          if (!this.user) {
+            this.activeTab = 'akun';
+            this.showToast('Silakan masuk dulu dengan No. WA & PIN Anda.', 'info');
+            return;
+          }
+          this.activeModal = modalName;
+        },
+
+        openInfoWithFilter(kat) {
+          this.infoFilter = kat;
+          this.activeTab = 'info';
+        },
+
+        openLaporPreset(kategori) {
+          if (!this.user) {
+            this.activeTab = 'akun';
+            this.showToast('Silakan masuk dulu dengan No. WA & PIN Anda.', 'info');
+            return;
+          }
+          this.laporDefaultKategori = kategori;
+          this.activeModal = 'lapor-baru';
+        },
+
+        printLaporanKas() {
+          window.print();
+        },
+
+        isInfoNew(item) {
+          return !this.seenInfoIds.includes(item.id_info);
+        },
+
+        markAllInfoSeen() {
+          const ids = Array.from(new Set([...this.seenInfoIds, ...(this.infoList || []).map((i) => i.id_info)]));
+          this.seenInfoIds = ids;
+          localStorage.setItem('wargart_seen_info', JSON.stringify(ids));
+        },
+
+        openInfoDetail(item) {
+          this.selectedInfo = item;
+          if (!this.seenInfoIds.includes(item.id_info)) {
+            this.seenInfoIds = [...this.seenInfoIds, item.id_info];
+            localStorage.setItem('wargart_seen_info', JSON.stringify(this.seenInfoIds));
+          }
+        },
+
+        parseInfoMeta(item) {
+          const raw = String(item.tgl_acara || '').trim();
+          if (!raw) return { dateBox: null, relatif: '', subWaktu: '' };
+
+          // Format standar baru: "2026-11-29 07:00 | Depan Balai RT" atau "2026-11-29 07:00"
+          const [waktuPart, lokasiPart] = raw.split('|').map((s) => s.trim());
+          const m = waktuPart.match(/(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{2}[:.]\d{2}))?/);
+          if (!m) {
+            return { dateBox: null, relatif: '', subWaktu: raw };
+          }
+
+          const y = Number(m[1]), mo = Number(m[2]), d = Number(m[3]);
+          const jam = m[4] ? m[4].replace(':', '.') + ' WIB' : '';
+          const dt = new Date(y, mo - 1, d);
+          const hariNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+          const bulanObj = this.bulanList.find((b) => Number(b.k) === mo);
+          const dateBox = {
+            bulan: bulanObj ? bulanObj.l : String(mo),
+            tgl: String(d).padStart(2, '0'),
+            hari: hariNames[dt.getDay()]
+          };
+
+          const today = new Date();
+          today.setHours(0, 0, 0, 0);
+          const diffDays = Math.round((dt - today) / (1000 * 60 * 60 * 24));
+          let relatif = '';
+          if (diffDays === 0) relatif = 'Hari ini';
+          else if (diffDays === 1) relatif = 'Besok';
+          else if (diffDays > 1 && diffDays <= 30) relatif = `${diffDays} hari lagi`;
+
+          const subParts = [];
+          if (jam) subParts.push(jam);
+          else subParts.push(`${dateBox.hari}, ${d} ${dateBox.bulan} ${y}`);
+          if (lokasiPart) subParts.push(lokasiPart);
+
+          return { dateBox, relatif, subWaktu: subParts.join(' · '), isoDate: `${m[1]}${m[2]}${m[3]}`, rawJam: m[4] || '07:00', lokasi: lokasiPart || '' };
+        },
+
+        setRsvp(idInfo, status) {
+          this.rsvpMap = { ...this.rsvpMap, [idInfo]: status };
+          localStorage.setItem('wargart_rsvp', JSON.stringify(this.rsvpMap));
+          this.showToast(`Konfirmasi kehadiran dicatat: ${status}`, 'info');
+        },
+
+        clearRsvp(idInfo) {
+          const next = { ...this.rsvpMap };
+          delete next[idInfo];
+          this.rsvpMap = next;
+          localStorage.setItem('wargart_rsvp', JSON.stringify(this.rsvpMap));
+        },
+
+        addToCalendar(item) {
+          const meta = this.parseInfoMeta(item);
+          const dtStr = meta.isoDate || new Date().toISOString().slice(0, 10).replace(/-/g, '');
+          const hhmm = (meta.rawJam || '07:00').replace(/[:.]/g, '') + '00';
+          const url =
+            'https://calendar.google.com/calendar/render?action=TEMPLATE' +
+            '&text=' + encodeURIComponent(item.judul) +
+            '&details=' + encodeURIComponent(item.isi || '') +
+            '&location=' + encodeURIComponent(meta.lokasi || this.config.nama_rt || '') +
+            '&dates=' + encodeURIComponent(`${dtStr}T${hhmm}/${dtStr}T${hhmm}`);
+          window.open(url, '_blank');
+        },
+
+        openBuatInfoModal() {
+          this.buatInfoForm = { kategori: 'Agenda', judul: '', isi: '', tanggal: '', jam: '', lokasi: '', pin_atas: false };
+          this.showBuatInfoModal = true;
+        },
+
+        async submitBuatInfo(status) {
+          if (!this.buatInfoForm.judul.trim() || !this.buatInfoForm.isi.trim()) {
+            return this.showToast('Judul dan isi wajib diisi.', 'error');
+          }
+          let tglAcara = '';
+          if (this.buatInfoForm.tanggal) {
+            tglAcara = this.buatInfoForm.tanggal + (this.buatInfoForm.jam ? ' ' + this.buatInfoForm.jam : '');
+            if (this.buatInfoForm.lokasi.trim()) tglAcara += ' | ' + this.buatInfoForm.lokasi.trim();
+          } else if (this.buatInfoForm.lokasi.trim()) {
+            tglAcara = this.buatInfoForm.lokasi.trim();
+          }
+
+          this.savingInfo = true;
+          try {
+            await RtApi.call('info.save', {
+              id_info: '',
+              kategori: this.buatInfoForm.kategori,
+              judul: this.buatInfoForm.judul.trim(),
+              isi: this.buatInfoForm.isi.trim(),
+              tgl_acara: tglAcara,
+              pin_atas: Boolean(this.buatInfoForm.pin_atas),
+              status: status
+            });
+            this.showToast(status === 'Aktif' ? 'Info RT berhasil diterbitkan!' : 'Info disimpan sebagai draf.', 'info');
+            this.showBuatInfoModal = false;
+            await this.refreshAll();
+          } catch (err) {
+            this.showToast(err.message, 'error');
+          } finally {
+            this.savingInfo = false;
+          }
+        },
+
+        pinjamFasilitasWa(brg) {
+          const teks =
+            `Assalamu'alaikum / Selamat pagi,
+` +
+            `Saya ${this.user ? (this.user.nama_kk + ' (' + this.user.blok_rumah + ')') : 'warga'} ` +
+            `ingin menanyakan ketersediaan / meminjam fasilitas RT: *${brg.nama_barang}* (${brg.lokasi_simpan}).
+Terima kasih.`;
+          window.open('https://wa.me/?text=' + encodeURIComponent(teks), '_blank');
+        },
+
+        async copyRekening() {
+          try {
+            await navigator.clipboard.writeText(this.config.info_rekening || '');
+            this.showToast('Info rekening berhasil disalin!', 'info');
+          } catch {
+            this.showToast('Gagal menyalin otomatis.', 'error');
+          }
+        },
+
+        exportRekapCsv() {
+          const rows = [['Nama KK', 'Blok', 'Periode', 'Status']];
+          this.filteredKkStatusBulan.forEach((kk) => {
+            rows.push([kk.nama_kk, kk.blok_rumah, this.labelBulanAktif, kk.statusBulan]);
+          });
+          const csv = rows.map((r) => r.map((v) => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n');
+          const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `Rekap-Iuran-${this.tahunAktif}-${this.iuranBulanAktif}.csv`;
+          a.click();
+          URL.revokeObjectURL(url);
+        },
+
+        async loadIuranExtras() {
+          if (!this.user) {
+            this.pendingIuranList = [];
+            this.myIuranHistory = [];
+            return;
+          }
+          if (this.isBendahara) {
+            try {
+              const res = await RtApi.call('iuran.pendingList');
+              this.pendingIuranList = Array.isArray(res) ? res : (res?.items || []);
+              this.pendingIuranCount = res?.total_pending ?? this.pendingIuranList.length;
+            } catch { }
+          } else {
+            this.pendingIuranList = [];
+            try {
+              const res = await RtApi.call('iuran.myHistory');
+              this.myIuranHistory = Array.isArray(res) ? res : (res?.items || []);
+            } catch { }
+          }
+        },
+
+        async quickVerifyIuran(item, status) {
+          let catatan = '';
+          if (status === 'Ditolak') {
+            catatan = prompt(`Alasan penolakan untuk ${item.nama_kk}:`, 'Bukti transfer kurang jelas');
+            if (catatan === null) return;
+          } else if (!confirm(`Terima iuran ${item.nama_kk} (${this.rp(item.nominal)})?`)) {
+            return;
+          }
+          try {
+            await RtApi.call('iuran.verify', { id_iuran: item.id_iuran, status, catatan });
+            this.showToast(status === 'Lunas' ? 'Iuran diterima & masuk Kas RT!' : 'Iuran ditolak.', 'info');
+            await this.refreshAll();
+          } catch (err) {
+            this.showToast(err.message, 'error');
+          }
+        },
+
+        async kirimPengingatWa(kk) {
+          if (!this.kkPhoneMap) {
+            try {
+              const list = await RtApi.call('warga.listKk', { only_aktif: false });
+              this.kkPhoneMap = {};
+              (list || []).forEach((item) => {
+                this.kkPhoneMap[item.id_kk] = item.no_wa;
+              });
+            } catch (err) {
+              return this.showToast('Gagal memuat nomor WA warga: ' + err.message, 'error');
+            }
+          }
+
+          const phone = this.kkPhoneMap[kk.id_kk];
+          if (!phone) {
+            return this.showToast(`Nomor WA untuk ${kk.nama_kk} belum terdaftar.`, 'error');
+          }
+
+          const curMonth = new Date().getMonth() + 1;
+          const belumBayar = this.bulanList
+            .filter((m) => Number(m.k) <= curMonth && kk.bulan[m.k] !== 'Lunas' && kk.bulan[m.k] !== 'Menunggu Verifikasi')
+            .map((m) => m.l);
+
+          if (belumBayar.length === 0) {
+            return this.showToast(`${kk.nama_kk} sudah lunas sampai bulan ini!`, 'info');
+          }
+
+          const rt = this.config.nama_rt || 'RT';
+          const total = belumBayar.length * (Number(this.matriks.nominal_default) || 0);
+          const rek = this.config.info_rekening ? `\nPembayaran dapat melalui:\n${this.config.info_rekening}\n` : '';
+          const portal = window.location.origin + window.location.pathname;
+
+          const teks =
+            `Assalamu'alaikum / Selamat pagi Bapak/Ibu *${kk.nama_kk}* (${kk.blok_rumah}),\n\n` +
+            `Izin mengingatkan iuran bulanan ${rt} tahun ${this.tahunAktif} untuk bulan *${belumBayar.join(', ')}* ` +
+            `(estimasi ${this.rp(total)}).${rek}\n` +
+            `Bukti transfer dapat diunggah langsung melalui Portal Warga:\n${portal}\n\n` +
+            `Terima kasih atas perhatian dan kerja samanya.`;
+
+          window.open(RtApi.buildWaLink(phone, teks), '_blank');
+        },
+
+        rp: RtApi.formatRupiah,
+
+        showToast(message, type = 'info') {
+          this.toast = { message, type };
+          clearTimeout(this._toastTimer);
+          this._toastTimer = setTimeout(() => { this.toast.message = ''; }, 3800);
+        },
+
+        openKasCreate() {
+          this.selectedKasItem = null;
+          this.activeModal = 'kas';
+        },
+
+        openKasEdit(tr) {
+          this.selectedKasItem = tr;
+          this.activeModal = 'kas';
+        },
+
+        registerServiceWorker() {
+          if ('serviceWorker' in navigator) {
+            navigator.serviceWorker.register('/sw.js').catch(() => { });
+          }
+        },
+
+        hydrateFromCache() {
+          const cConfig = RtApi.getCache('config');
+          const cKas = RtApi.getCache('kas');
+          const cStats = RtApi.getCache('stats');
+          const cMatriks = RtApi.getCache('matriks');
+          const cInfo = RtApi.getCache('info');
+          const cAset = RtApi.getCache('aset');
+
+          if (cConfig) this.config = cConfig;
+          if (cKas) this.kas = cKas;
+          if (cStats) this.stats = cStats;
+          if (cMatriks) this.matriks = cMatriks;
+          if (cInfo) this.infoList = cInfo;
+          if (cAset) this.aset = cAset;
+          if (RtApi.getToken()) this.user = RtApi.getSavedUser();
+        },
+
+        async fetchPendingBadge() {
+          await this.loadIuranExtras();
+
+          if (this.isSekretaris) {
+            try {
+              const sRes = await RtApi.call('surat.listAdmin', { status: 'Diajukan' });
+              this.pendingSuratCount = (sRes || []).length;
+            } catch { }
+          } else {
+            this.pendingSuratCount = 0;
+          }
+
+          if (this.user) {
+            try {
+              const myS = await RtApi.call('surat.myList');
+              this.mySuratList = Array.isArray(myS) ? myS : (myS?.items || []);
+            } catch { }
+            try {
+              const ang = await RtApi.call('warga.listAnggota');
+              this.myAnggotaCount = Array.isArray(ang) ? ang.length : (ang?.items?.length ?? 0);
+            } catch { }
+            try {
+              const lAll = await RtApi.call('lapor.list', {});
+              this.myLaporList = Array.isArray(lAll) ? lAll : [];
+              this.pendingLaporCount = this.isPengurus
+                ? this.myLaporList.filter((x) => x.status === 'Baru').length
+                : 0;
+            } catch { }
+          } else {
+            this.mySuratList = [];
+            this.myLaporList = [];
+            this.pendingLaporCount = 0;
+          }
+        },
+
+        async refreshAll() {
+          this.syncing = true;
+          try {
+            const [cfg, kas, stats, matriks, info, aset] = await Promise.all([
+              RtApi.call('public.config', {}, { skipAuth: true, cacheKey: 'config' }),
+              RtApi.call('kas.public', { tahun: this.tahunAktif }, { skipAuth: true, cacheKey: 'kas' }),
+              RtApi.call('warga.stats', {}, { skipAuth: true, cacheKey: 'stats' }),
+              RtApi.call('iuran.matriks', { tahun: this.tahunAktif }, { skipAuth: true, cacheKey: 'matriks' }),
+              RtApi.call('info.listPublic', {}, { skipAuth: true, cacheKey: 'info' }),
+              RtApi.call('aset.listPublic', {}, { skipAuth: true, cacheKey: 'aset' })
+            ]);
+
+            this.config = cfg;
+            this.kas = kas;
+            this.stats = stats;
+            this.matriks = matriks;
+            this.infoList = info;
+            this.aset = aset;
+
+            if (cfg.nama_rt) document.title = cfg.nama_rt;
+
+            if (RtApi.getToken()) {
+              try {
+                const me = await RtApi.call('auth.me');
+                this.user = me;
+                RtApi.setSession(RtApi.getToken(), me);
+                await this.fetchPendingBadge();
+              } catch {
+                this.user = null;
+                this.pendingIuranCount = 0;
+                this.pendingSuratCount = 0;
+                this.pendingLaporCount = 0;
+                this.pendingIuranList = [];
+                this.myIuranHistory = [];
+              }
+            }
+          } catch (err) {
+            this.showToast('Gagal sinkron: ' + err.message, 'error');
+          } finally {
+            this.syncing = false;
+          }
+        },
+
+        async submitLoginPin() {
+          this.loadingAuth = true;
+          try {
+            const res = await RtApi.call('auth.login', this.loginForm, { skipAuth: true });
+            RtApi.setSession(res.token, res.user);
+            this.user = res.user;
+            this.loginForm.pin = '';
+            this.showToast(`Selamat datang, ${res.user.nama_kk}`);
+            await this.fetchPendingBadge();
+          } catch (err) {
+            this.showToast(err.message, 'error');
+          } finally {
+            this.loadingAuth = false;
+          }
+        },
+
+        formatWaPretty(raw) {
+          const d = String(raw || '').replace(/\D/g, '');
+          if (!d) return '-';
+          const num = d.startsWith('62') ? d.slice(2) : (d.startsWith('0') ? d.slice(1) : d);
+          const p1 = num.slice(0, 3);
+          const p2 = num.slice(3, 7);
+          const p3 = num.slice(7);
+          return '+62 ' + [p1, p2, p3].filter(Boolean).join('-');
+        },
+
+        setViewMode(mode) {
+          this.viewMode = mode;
+          localStorage.setItem('wargart_view_mode', mode);
+          this.showToast(mode === 'pengurus' ? 'Beralih ke tampilan Pengurus.' : 'Beralih ke tampilan Warga.', 'info');
+          this.fetchPendingBadge();
+        },
+
+        openEditProfil() {
+          this.editProfilForm = {
+            nama_kk: this.user.nama_kk || '',
+            no_wa: this.formatWaPretty(this.user.no_wa)
+          };
+          this.showEditProfilModal = true;
+        },
+
+        submitEditProfil() {
+          const teks =
+            `Assalamu'alaikum Pengurus ${this.config.nama_rt || 'RT'},\n` +
+            `Saya *${this.user.nama_kk}* (${this.user.blok_rumah}) ingin mengajukan pembaruan data profil:\n` +
+            `- Nama: ${this.editProfilForm.nama_kk}\n` +
+            `- No. WA: ${this.editProfilForm.no_wa}\n\nTerima kasih.`;
+          this.showEditProfilModal = false;
+          window.open('https://wa.me/?text=' + encodeURIComponent(teks), '_blank');
+        },
+
+        applyTextSize(size) {
+          const px = size === 'xlarge' ? '19px' : (size === 'large' ? '17.5px' : '16px');
+          document.documentElement.style.fontSize = px;
+        },
+
+        setTextSize(size) {
+          this.textSize = size;
+          localStorage.setItem('wargart_text_size', size);
+          this.applyTextSize(size);
+          this.showTextSizeModal = false;
+          this.showToast('Ukuran teks diperbarui.', 'info');
+        },
+
+        saveNotifPrefs() {
+          localStorage.setItem('wargart_notif', JSON.stringify(this.notifPrefs));
+        },
+
+        hubungiPengurusWa(customMsg) {
+          const msg = customMsg || `Halo Pengurus ${this.config.nama_rt || 'RT'}, saya ${this.user ? (this.user.nama_kk + ' (' + this.user.blok_rumah + ')') : 'warga'} butuh bantuan terkait Portal Warga.`;
+          window.open('https://wa.me/?text=' + encodeURIComponent(msg), '_blank');
+        },
+
+        async confirmLogout() {
+          this.showLogoutConfirm = false;
+          await this.logout();
+        },
+
+        async logout() {
+          try { await RtApi.call('auth.logout'); } catch { }
+          RtApi.clearSession();
+          this.user = null;
+          this.pendingIuranCount = 0;
+          this.pendingSuratCount = 0;
+          this.pendingLaporCount = 0;
+          this.pendingIuranList = [];
+          this.myIuranHistory = [];
+          this.mySuratList = [];
+          this.myLaporList = [];
+          this.showToast('Anda telah keluar.');
+        },
+
+        async verifyQr(code) {
+          const clean = String(code || '').trim();
+          if (!clean) return;
+          try {
+            this.qrResult = await RtApi.call('surat.verifyQr', { id_surat: clean }, { skipAuth: true });
+          } catch (err) {
+            this.showToast(err.message, 'error');
+          }
+        },
+
+        renderGoogleButton() {
+          if (!this.config.google_client_id) return;
+          const initGsi = () => {
+            if (!window.google || !document.getElementById('google-signin-btn')) return;
+            window.google.accounts.id.initialize({
+              client_id: this.config.google_client_id,
+              callback: async (response) => {
+                try {
+                  const res = await RtApi.call('auth.loginGoogle', { id_token: response.credential }, { skipAuth: true });
+                  RtApi.setSession(res.token, res.user);
+                  this.user = res.user;
+                  this.showToast(`Masuk via Google: ${res.user.nama_kk}`);
+                  await this.fetchPendingBadge();
+                } catch (err) {
+                  this.showToast(err.message, 'error');
+                }
+              }
+            });
+            window.google.accounts.id.renderButton(
+              document.getElementById('google-signin-btn'),
+              { theme: 'outline', size: 'large', width: 280 }
+            );
+          };
+
+          if (window.google) initGsi();
+          else {
+            const s = document.createElement('script');
+            s.src = 'https://accounts.google.com/gsi/client';
+            s.async = true;
+            s.onload = initGsi;
+            document.head.appendChild(s);
+          }
+        }
+      }
+    });
+
+    app.component('kas-iuran-modals', window.KasIuranModals);
+    app.component('surat-keluarga-modals', window.SuratKeluargaModals);
+    app.component('admin-profil-modals', window.AdminProfilModals);
+    app.component('lapor-modals', window.LaporModals);
+    app.mount('#app');
+  </script>
+</body>
+
+</html>
